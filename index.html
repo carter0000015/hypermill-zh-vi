@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Google 發音服務會拒絕帶有來源網址的請求，所以不送 Referer -->
+<meta name="referrer" content="no-referrer">
+<title>hyperMILL 中越翻譯</title>
+<style>
+  /* 配色：憲法染 KENPOHZOME #43341B（nipponcolors.com） */
+  :root {
+    --ink: #43341B;          /* 憲法染 */
+    --ink-deep: #2A2011;     /* 背景帶、表頭、表尾 */
+    --ink-soft: #5E4B2C;
+    --paper: #EAE0CE;
+    --paper-alt: #E2D6C0;
+    --paper-hover: #D9CBB1;
+    --line: #CDBDA0;
+    --text: #2B2216;
+    --muted: #7D6C51;
+    --cream: #F3EDE2;
+    --tan: 201,168,106;      /* 半透明咖啡色 rgba(var(--tan), a) */
+    --focus: #C9A86A;
+    --radius: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column;
+    font-family: "Microsoft JhengHei", "Segoe UI", Arial, sans-serif; color: var(--text);
+    /* 20px 淡格線 + 憲法染漸層 */
+    background:
+      linear-gradient(rgba(243,237,226,.045) 1px, transparent 1px) 0 0 / 20px 20px,
+      linear-gradient(90deg, rgba(243,237,226,.045) 1px, transparent 1px) 0 0 / 20px 20px,
+      linear-gradient(160deg, #4A3A1F 0%, var(--ink) 45%, #33281A 100%);
+    background-attachment: fixed;
+  }
+  .serif { font-family: "Noto Serif TC", "PMingLiU", "MingLiU", "Times New Roman", serif; }
+
+  /* ===== 半透明咖啡色圖示按鈕 ===== */
+  .icon-btn { width: 38px; height: 36px; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius);
+              background: rgba(var(--tan), .16); color: rgba(243,237,226,.78); cursor: pointer; padding: 0; flex: none; }
+  .icon-btn:hover { background: rgba(var(--tan), .32); color: var(--cream); }
+  .icon-btn.active { background: rgba(var(--tan), .5); color: #fff; }
+  .icon-btn:disabled { opacity: .4; cursor: default; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  .icon-btn.sm { width: 32px; height: 30px; }
+  .icon-btn.sm svg { width: 17px; height: 17px; }
+  .icon-btn.busy svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== 上方背景帶 ===== */
+  .band { background: var(--ink-deep); border-bottom: 1px solid rgba(0,0,0,.4); }
+  .band .inner { display: flex; align-items: center; gap: 8px; padding: 10px 40px; }
+  .band input[type=text] { background: rgba(243,237,226,.1); border-color: rgba(243,237,226,.25); color: var(--cream); }
+  .band input[type=text]::placeholder { color: rgba(243,237,226,.5); }
+  body.in-settings .band .table-only { visibility: hidden; }
+  .band .gap { flex: 1; }
+
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* ===== 表格排列：每一列（.trow）放幾張由使用者決定，同一列平分寬度；整頁往下捲，四周 40px ===== */
+  .tables { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; gap: 40px; padding: 40px; overflow: auto; }
+  .tables::-webkit-scrollbar { width: 10px; height: 8px; }
+  .tables::-webkit-scrollbar-thumb { background: rgba(var(--tan), .45); border-radius: 4px; }
+  .tables::-webkit-scrollbar-track { background: transparent; }
+  @media (max-width: 1100px) { table, th { font-size: 14px; } td input { padding: 7px 6px; } }
+  .trow { flex: none; display: flex; align-items: flex-start; gap: 40px; }
+  .trow.spare::after { content: ""; flex: var(--s) 1 0; margin-left: -40px; }     /* 最右邊那張縮小後留下的空白 */
+  /* 寬度比例由程式設定 flex-grow；--ph：一頁可用的高度（程式量出來的） */
+  .sheet { flex: 1 1 0; min-width: 320px; height: var(--ph); min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; }
+  @container (max-width: 352px) { .sheet-title .count { display: none; } .sheet-title h2 { flex: 1; } }   /* 很窄時讓名稱完整顯示 */
+  .tables.multi .sheet { height: calc(var(--ph) - 50px); }        /* 有第二列時留 50px，看得到下一列的表頭 */
+  .tables .sheet.sized-h { height: min(var(--h), var(--ph)); }    /* 拖過高度的表格 */
+  .sheet .rs { position: absolute; z-index: 3; touch-action: none; }
+  .sheet .rs-e { top: 0; bottom: 12px; right: -8px; width: 9px; cursor: ew-resize; }
+  .sheet .rs-s { left: 0; right: 14px; bottom: -8px; height: 12px; cursor: ns-resize; }
+  .sheet .rs-se { right: -8px; bottom: -8px; width: 24px; height: 24px; cursor: nwse-resize; }
+  .sheet .rs-e::after, .sheet .rs-s::after { content: ""; position: absolute; border-radius: 2px; background: transparent; transition: background .15s; }
+  .sheet .rs-e::after { top: 0; bottom: 0; left: 1px; width: 3px; }
+  .sheet .rs-s::after { left: 0; right: 0; top: 4px; height: 3px; }
+  .sheet .rs-e:hover::after, .sheet .rs-s:hover::after, .sheet .rs.on::after { background: var(--focus); }
+  .sheet .rs-se::before { content: ""; position: absolute; right: 12px; bottom: 12px; width: 9px; height: 9px; opacity: .55;
+    background: linear-gradient(135deg, transparent 45%, var(--focus) 45% 57%, transparent 57% 72%, var(--focus) 72% 84%, transparent 84%); }
+  .sheet .rs-se:hover::before, .sheet .rs-se.on::before { opacity: 1; }
+  body.resizing, body.resizing * { user-select: none !important; }
+  .sheet.dragging { opacity: .45; }
+  .drop-line { position: absolute; z-index: 5; border-radius: 3px; background: var(--focus); pointer-events: none;
+               box-shadow: 0 0 12px rgba(var(--tan), .7); }
+  .sheet-title { cursor: grab; user-select: none; display: flex; align-items: center; gap: 6px; padding: 9px 10px 9px 14px; background: var(--ink-deep);
+                 border-radius: var(--radius) var(--radius) 0 0; }
+  .sheet-title h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--cream); letter-spacing: .08em;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-title .count { color: rgba(243,237,226,.6); font-size: 13px; white-space: nowrap; flex: 1; }
+  @media (max-width: 1100px) { .sheet-title { gap: 5px; padding: 9px 8px 9px 12px; } .sheet-title h2 { font-size: 16px; letter-spacing: .03em; }
+                               .sheet-title .count { font-size: 12px; } }
+  .sheet-foot { padding: 7px 14px; font-size: 13px; color: rgba(243,237,226,.7); background: var(--ink-deep);
+                border-radius: 0 0 var(--radius) var(--radius); min-height: 32px; }
+  .sheet-foot.err { color: #F0A08F; }
+
+  /* 捲動區比表格寬 18px，捲軸落在表格外側；表格寬度由程式對齊表頭 */
+  .table-wrap { flex: 1; min-height: 0; overflow: auto; margin-right: -18px; }
+  .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+  .table-wrap::-webkit-scrollbar-track { background: rgba(243,237,226,.06); border-radius: 4px; }
+  .table-wrap::-webkit-scrollbar-thumb { background: rgba(var(--tan), .45); border-radius: 4px; }
+  .table-wrap::-webkit-scrollbar-thumb:hover { background: rgba(var(--tan), .7); }
+  .table-wrap::-webkit-scrollbar-button, .table-wrap::-webkit-scrollbar-corner { display: none; background: transparent; }
+
+  input[type=text], select {
+    font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: #fff; color: var(--text); outline: none; }
+  input[type=text]:focus, select:focus { border-color: var(--focus); }
+  .btn { padding: 7px 14px; border-radius: var(--radius); border: 1px solid var(--line); background: #F5EFE4; color: var(--ink);
+         font: inherit; font-size: 14px; cursor: pointer; }
+  .btn:hover { background: #fff; border-color: var(--ink-soft); }
+  .btn.primary { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+  .btn.primary:hover { background: var(--ink-soft); }
+  .btn.danger { background: #8E3B2A; color: #fff; border-color: #8E3B2A; }
+  .btn.danger:hover { background: #A64531; }
+
+  table { border-collapse: separate; border-spacing: 0; font-size: 15px; table-layout: fixed; background: var(--paper); }
+  th { background: var(--ink); color: var(--cream); font-weight: 400; letter-spacing: .1em; padding: 8px 6px;
+       position: sticky; top: 0; z-index: 1; font-size: 15px; white-space: nowrap; overflow: hidden; user-select: none; }
+  th + th { border-left: 1px solid rgba(243,237,226,.18); }
+  th[draggable=true] { cursor: grab; }
+  th.drop-before { box-shadow: inset 3px 0 0 var(--focus); }
+  th.drop-after  { box-shadow: inset -3px 0 0 var(--focus); }
+  th .rz { position: absolute; top: 0; right: -3px; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
+  th .rz:hover, th .rz.on { background: rgba(var(--tan), .6); }
+  td { border-bottom: 1px solid var(--line); padding: 0; background: var(--paper); overflow: hidden; }
+  td + td { border-left: 1px solid var(--line); }
+  tbody tr:nth-child(even) td { background: var(--paper-alt); }
+  tbody tr:hover td { background: var(--paper-hover); }
+  tr.drop-before td { box-shadow: inset 0 3px 0 var(--focus); }
+  tr.drop-after td  { box-shadow: inset 0 -3px 0 var(--focus); }
+  tr.dragging td { opacity: .45; }
+  td input { width: 100%; border: 0; padding: 8px 10px; font: inherit; background: transparent; color: var(--text); outline: none;
+             text-overflow: ellipsis; }
+  td input:focus { background: #fff; box-shadow: inset 0 0 0 2px var(--focus); }
+  td.busy input { color: var(--muted); font-style: italic; }
+  td.center { text-align: center; }
+  td.grip { text-align: center; color: #A8977A; cursor: grab; font-size: 14px; user-select: none; }
+  td.grip:hover { color: var(--ink); }
+  .searching td.grip { visibility: hidden; }
+  .say { border: 0; background: none; font-size: 16px; padding: 4px 6px; border-radius: var(--radius); cursor: pointer; }
+  .say:hover { background: rgba(67,52,27,.12); }
+  .say:disabled { opacity: .2; cursor: default; }
+  .del { border: 0; background: none; color: #A8977A; font-size: 14px; padding: 4px 6px; cursor: pointer; }
+  .del:hover { color: #A63A2B; }
+  tr.new td input::placeholder { color: #A8977A; }
+
+  /* 鎖頭 */
+  .lock { border: 0; background: none; padding: 4px; border-radius: var(--radius); cursor: pointer; color: #B8A88C;
+          display: inline-grid; place-items: center; }
+  .lock svg { width: 16px; height: 16px; }
+  .lock:hover { color: var(--ink); background: rgba(67,52,27,.1); }
+  tr.locked .lock { color: var(--ink); }
+  tr.locked td input { color: #6E5E45; cursor: default; }
+  tr.locked td input:focus { background: transparent; box-shadow: none; }
+  tr.locked .del { visibility: hidden; }
+
+  /* 自製視窗 */
+  .modal { position: fixed; inset: 0; background: rgba(20,15,8,.55); display: none; place-items: center; z-index: 50;
+           backdrop-filter: blur(2px); }
+  .modal.open { display: grid; }
+  .modal-box { width: min(380px, 90vw); background: var(--paper); border-radius: var(--radius); overflow: hidden;
+               box-shadow: 0 16px 48px rgba(0,0,0,.5); }
+  .modal-head { background: var(--ink-deep); color: var(--cream); padding: 12px 16px; font-size: 16px; letter-spacing: .06em; }
+  .modal-body { padding: 18px 16px; font-size: 15px; line-height: 1.7; color: var(--text); white-space: pre-line; }
+  .modal-body b { color: var(--ink); }
+  .modal-body input { width: 100%; margin-top: 8px; font-size: 15px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px 16px; }
+
+  /* ===== 越南文螢幕鍵盤 ===== */
+  .vkb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(42,32,17,.97);
+         border-top: 1px solid rgba(243,237,226,.15); box-shadow: 0 -10px 30px rgba(0,0,0,.4);
+         padding: 10px 12px 12px; transform: translateY(110%); transition: transform .18s ease; user-select: none; }
+  .vkb.open { transform: none; }
+  .vkb .rows { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+  .vkb .r { display: flex; gap: 6px; justify-content: center; }
+  .vkb .k { flex: 1 1 0; max-width: 64px; height: 40px; border: 0; border-radius: var(--radius); cursor: pointer;
+            background: rgba(var(--tan), .18); color: var(--cream); font: inherit; font-size: 17px;
+            display: grid; place-items: center; line-height: 1.05; padding: 0; }
+  .vkb .k:hover { background: rgba(var(--tan), .32); }
+  .vkb .k:active, .vkb .k.on { background: rgba(var(--tan), .6); color: #fff; }
+  .vkb .k.vi { background: rgba(var(--tan), .3); font-weight: 600; }
+  .vkb .k.tone { background: rgba(243,237,226,.12); max-width: 92px; font-size: 18px; }
+  .vkb .k.tone small, .vkb .k small { display: block; font-size: 11px; opacity: .7; font-weight: 400; }
+  .vkb .k.wide { max-width: 96px; font-size: 14px; }
+  .vkb .k.space { max-width: 360px; flex: 6 1 0; font-size: 13px; color: rgba(243,237,226,.6); }
+  .vkb .k.sep { visibility: hidden; max-width: 12px; }
+  .vkb .label { max-width: 860px; margin: 0 auto 6px; font-size: 12px; color: rgba(243,237,226,.55); display: flex; }
+  .vkb .label span { flex: 1; }
+
+  /* ===== 單字拼湊 ===== */
+  .compose { flex: none; margin: 40px calc(40px + var(--sb, 0px)) 0 40px; }
+  body.kb-open .compose { display: none; }                   /* 越南文鍵盤打開時讓出空間給表格 */
+  .compose .sheet-title { cursor: default; }
+  .compose table { width: 100%; }
+  .cp-wrap { max-height: min(190px, 30vh); overflow-y: auto; border-radius: 0 0 var(--radius) var(--radius); }
+  .cp-wrap::-webkit-scrollbar { width: 8px; }
+  .cp-wrap::-webkit-scrollbar-track { background: var(--paper-alt); }
+  .cp-wrap::-webkit-scrollbar-thumb { background: rgba(var(--tan), .8); border-radius: 4px; }
+  .compose.has .cp-wrap { border-radius: 0; }
+  .compose td.txt { padding: 7px 10px; white-space: nowrap; text-overflow: ellipsis; }
+  .compose td.plus { text-align: center; color: #A8977A; }
+  .cp-foot { display: none; align-items: center; gap: 6px; padding: 8px 10px 8px 14px; background: var(--ink-deep);
+             border-radius: 0 0 var(--radius) var(--radius); }
+  .compose.has .cp-foot { display: flex; }
+  .cp-text { flex: 1; min-width: 0; user-select: text; }
+  .cp-vi { color: var(--cream); font-size: 17px; overflow-wrap: anywhere; }
+  .cp-zh { color: rgba(243,237,226,.6); font-size: 13px; overflow-wrap: anywhere; }
+  .compose .count.err { color: #F0A08F; }
+  .compose.folded .cp-wrap, .compose.folded .cp-foot { display: none; }
+  .compose.folded .sheet-title { border-radius: var(--radius); }
+  .compose.folded #cpFold svg { transform: rotate(180deg); }
+  .cp-in { position: relative; }
+  .cp-in input { padding-right: 104px; }
+  .cp-voice { position: absolute; right: 4px; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; }
+  .cp-voice button { border: 0; border-radius: 4px; background: rgba(67,52,27,.1); color: var(--ink); cursor: pointer; font: inherit; height: 28px; }
+  .cp-voice button:hover { background: rgba(67,52,27,.2); }
+  .cp-voice button:disabled { opacity: .35; cursor: default; }
+  #cpLang { font-size: 13px; width: 46px; padding: 0; }
+  #cpMic { width: 34px; display: grid; place-items: center; }
+  #cpMic svg { width: 18px; height: 18px; }
+  #cpMic.on { background: #8E3B2A; color: #fff; animation: micpulse 1.2s ease-in-out infinite; }
+  @keyframes micpulse { 50% { box-shadow: 0 0 0 5px rgba(142,59,42,.28); } }
+  /* 選詞清單 */
+  .sug { position: fixed; z-index: 46; display: none; overflow-y: auto; background: var(--ink-deep); color: var(--cream);
+         border: 1px solid rgba(243,237,226,.18); border-radius: var(--radius); box-shadow: 0 14px 34px rgba(0,0,0,.55); padding: 4px; }
+  .sug.open { display: block; }
+  .sug::-webkit-scrollbar { width: 8px; }
+  .sug::-webkit-scrollbar-thumb { background: rgba(var(--tan), .45); border-radius: 4px; }
+  .sug div { display: flex; align-items: baseline; gap: 14px; padding: 7px 10px; border-radius: 4px; cursor: pointer; font-size: 15px; }
+  .sug div.on { background: rgba(var(--tan), .3); }
+  .sug .z { flex: 0 0 34%; } .sug .v { flex: 1; min-width: 0; color: rgba(243,237,226,.85); }
+  .sug .f { font-size: 12px; color: rgba(243,237,226,.5); white-space: nowrap; }
+  .sug mark { background: none; color: #E5B866; font-weight: 700; }
+  .sug .tr { color: #E5B866; }
+
+  /* ===== 可展開的搜尋 ===== */
+  .search-box { display: flex; align-items: center; gap: 8px; }
+  .search-box input { width: 0; padding-left: 0; padding-right: 0; border-width: 0; opacity: 0;
+                      transition: width .2s ease, opacity .2s ease, padding .2s ease; }
+  .search-box.open input { width: min(360px, 40vw); padding: 7px 10px; border-width: 1px; opacity: 1; }
+  .search-box .i-close { display: none; }
+  .search-box.open .i-search { display: none; }
+  .search-box.open .i-close { display: block; }
+  .search-box.open #searchBtn { background: rgba(var(--tan), .5); color: #fff; }
+
+  /* ===== 貓咪顏色按鈕 ===== */
+  .color-wrap { position: relative; }
+  #botColorBtn { position: relative; }
+  .color-dot { position: absolute; right: 5px; bottom: 5px; width: 10px; height: 10px; border-radius: 50%;
+               border: 1.5px solid var(--ink-deep); }
+  .color-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 232px; display: none;
+               background: var(--ink-deep); border: 1px solid rgba(243,237,226,.15); border-radius: var(--radius);
+               box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 12px; color: var(--cream); }
+  .color-pop.open { display: block; }
+  .lay-opts { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 6px; }
+  .lay-opts button { border: 0; border-radius: 4px; padding: 7px 0; font: inherit; font-size: 15px; cursor: pointer;
+                     background: rgba(var(--tan), .16); color: var(--cream); }
+  .lay-opts button:hover { background: rgba(var(--tan), .32); }
+  .lay-opts button.on { background: rgba(var(--tan), .6); color: #fff; }
+  .pop-title { font-size: 13px; color: rgba(243,237,226,.7); margin-bottom: 10px; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; padding: 0;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+  .swatch:hover { transform: scale(1.1); }
+  .swatch.on { box-shadow: 0 0 0 2px var(--ink-deep), 0 0 0 4px var(--cream); }
+  .custom { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px;
+            color: rgba(243,237,226,.75); }
+  .custom input { width: 44px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+
+  /* ===== 可拖動的貓咪 BOT ===== */
+  .bot { position: fixed; width: 92px; height: 92px; z-index: 45; cursor: grab; touch-action: none; user-select: none;
+         filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); transition: transform .15s ease; }
+  .bot:hover { transform: translateY(-3px); }
+  .bot.dragging { cursor: grabbing; transform: scale(1.08) rotate(-4deg); transition: none; }
+  .bot > svg { width: 100%; height: 100%; overflow: visible; }
+  .bot-avatar { position: absolute; inset: 0; }
+  .bot-avatar canvas, .bot-avatar > * { pointer-events: none; }   /* 讓拖動交給外層 */
+  .bot .body { fill: #F3EDE2; }
+  .bot .eye { fill: var(--ink-deep); }
+  .bot .shine { fill: #fff; }
+  .bot .eyes { transition: transform .08s linear; }
+  .bot .lid { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+
+  /* ===== 設定 ===== */
+  .settings-inner { overflow: auto; width: 100%; max-width: 900px; margin: 0 auto; padding: 40px; }
+  .card { background: var(--paper); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--ink); }
+  .hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 8px 0 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* ===== 頁尾背景帶 ===== */
+  footer { background: var(--ink-deep); border-top: 1px solid rgba(243,237,226,.12); color: rgba(243,237,226,.65);
+           font-size: 12px; text-align: center; padding: 10px 24px; letter-spacing: .04em; }
+
+  /* ===== 手指操作 ===== */
+  td.grip, th .rz { touch-action: none; }
+  .tab, .sheet-title, th, td.grip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .drag-ghost { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; max-width: 60vw; padding: 7px 14px; border-radius: var(--radius);
+                background: var(--focus); color: var(--ink-deep); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                box-shadow: 0 8px 20px rgba(0,0,0,.45); }
+  @media (pointer: coarse) {                                      /* 平板：把手加大，手指比較好按 */
+    th .rz { width: 18px; right: 0; }
+    .sheet .rs-e { width: 22px; right: -20px; } .sheet .rs-e::after { left: 2px; }
+    .sheet .rs-s { height: 24px; bottom: -18px; } .sheet .rs-se { width: 36px; height: 36px; right: -14px; bottom: -14px; }
+    .sheet .rs-se::before { right: 18px; bottom: 18px; }
+  }
+
+  /* ===== 手機版（body.m，由程式依畫面大小切換）：一次看一張表，用分頁切換；每筆兩行 ===== */
+  .tabs { display: none; }
+  body.m { height: 100dvh; overscroll-behavior: none; }
+  body.m footer, body.m #layWrap, body.m .sheet .rs { display: none; }
+  body.m button { touch-action: manipulation; }
+  body.m .band { position: relative; }
+  body.m .band .inner { padding: 8px 10px; gap: 6px; }
+  body.m .icon-btn { width: 42px; height: 40px; }
+  body.m .icon-btn.sm { width: 42px; height: 38px; }
+  body.m .icon-btn.sm svg { width: 19px; height: 19px; }
+  body.m .color-wrap { position: static; }
+  body.m .color-pop { right: 10px; top: calc(100% + 6px); }
+  body.m.in-settings .band .table-only { display: none; }
+  body.m .search-box.open { flex: 1; }
+  body.m .search-box.open ~ * { display: none; }                  /* 搜尋時整條給搜尋框 */
+  body.m .search-box.open input { flex: 1; width: 100%; min-width: 0; padding: 8px 10px; }
+  body.m input, body.m select { font-size: 16px; }                /* 小於 16px 時 iPhone 會自動放大畫面 */
+
+  body.m .compose { margin: 10px 10px 0; }
+  body.m .sheet-title { padding: 5px 6px 5px 14px; gap: 6px; }
+  body.m .sheet-title .count { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  body.m .cp-wrap { max-height: min(206px, 24dvh); }
+  body.m .cp-voice button { height: 36px; }
+  body.m #cpMic { width: 40px; }
+  body.m .cp-in input { height: 100%; padding-right: 112px; }
+  body.m .sug div { padding: 10px; gap: 10px; }
+
+  body.m .tables { padding: 10px; gap: 0; overflow: hidden; }
+  body.m .tabs { flex: none; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  body.m .tabs::-webkit-scrollbar { display: none; }
+  body.m .tab { flex: none; border: 0; border-radius: var(--radius) var(--radius) 0 0; padding: 0 13px; height: 40px; font: inherit; font-size: 15px; cursor: pointer;
+                background: rgba(var(--tan), .14); color: rgba(243,237,226,.7); white-space: nowrap; }
+  body.m .tab.cur { background: var(--ink-deep); color: var(--cream); box-shadow: inset 0 3px 0 var(--focus); }
+  .tab small { margin-left: 5px; font-size: 12px; color: #E5B866; }
+  .tab.dragging { opacity: .45; }
+  body.m .tab.drop-before { box-shadow: inset 4px 0 0 var(--focus); }
+  body.m .tab.drop-after { box-shadow: inset -4px 0 0 var(--focus); }
+  body.m .trow { display: contents; }
+  body.m .tables .sheet { display: none; }
+  body.m .tables .sheet.cur { display: flex; flex: 1 1 0 !important; height: auto; min-width: 0; }
+  body.m .tables .sheet-title { border-radius: 0 var(--radius) 0 0; cursor: default; }
+  body.m .tables .sheet-title h2 { display: none; }               /* 名稱已經在分頁上 */
+  body.m .sheet-foot { padding: 5px 14px 6px; min-height: 0; }
+  body.m .sheet-foot:empty { padding: 0; height: 8px; }
+  body.m .table-wrap { margin-right: 0; background: var(--paper); overscroll-behavior: contain; }
+  body.m .table-wrap::-webkit-scrollbar { width: 4px; }
+
+  body.m .sheet table, body.m .sheet tbody, body.m .compose table, body.m .compose tbody { display: block; width: 100% !important; }
+  body.m .sheet thead, body.m colgroup { display: none; }
+  body.m tbody tr { position: relative; display: grid; border-bottom: 1px solid #BBA985;
+                    grid-template: "grip zh zh lk dl" 40px "say vi hy hy hy" 40px / 42px minmax(0, 1fr) 14px 40px 42px; }
+  body.m tbody tr.cp-new { grid-template: "plus in" 46px / 42px minmax(0, 1fr); }
+  body.m tbody td { border: 0; display: grid; align-items: center; background: transparent !important; }
+  body.m tbody tr { background: var(--paper); } body.m tbody tr:nth-child(even) { background: var(--paper-alt); }
+  body.m tbody tr.cp-new { position: sticky; bottom: 0; z-index: 2; background: var(--paper); }   /* 輸入格固定在最下面 */
+  body.m tr.dragging { background: var(--paper-hover) !important; }
+  body.m td.center, body.m td.grip, body.m td.plus { justify-items: center; }
+  body.m td.grip { grid-area: grip; font-size: 18px; } body.m td.lk { grid-area: lk; } body.m td.dl { grid-area: dl; }
+  body.m td[data-c=zh] { grid-area: zh; } body.m td[data-c=vi] { grid-area: vi; } body.m td[data-c=hy] { grid-area: hy; } body.m td[data-c=say] { grid-area: say; }
+  body.m td.plus { grid-area: plus; } body.m td.cp-in { grid-area: in; }
+  body.m td input { height: 100%; padding: 0 5px 0 8px; }
+  body.m .compose td.txt { display: block; padding: 0 8px; line-height: 40px; font-size: 16px; }
+  body.m td[data-c=zh], body.m td[data-c=zh] input { font-weight: 600; }
+  body.m td[data-c=hy], body.m td[data-c=hy] input { font-size: 16px; color: var(--ink-soft); }
+  body.m td input::placeholder { color: #A8977A; font-weight: 400; text-overflow: ellipsis; }
+  body.m .lock, body.m .del, body.m .say { width: 40px; height: 38px; padding: 0; display: grid; place-items: center; }
+  body.m .lock svg { width: 18px; height: 18px; } body.m .del { font-size: 16px; } body.m .say { font-size: 18px; }
+  body.m tr.drop-before td, body.m tr.drop-after td { box-shadow: none; }
+  body.m tr.drop-before::after, body.m tr.drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 4px; background: var(--focus); }
+  body.m tr.drop-before::after { top: 0; } body.m tr.drop-after::after { bottom: 0; }
+
+  body.m .modal { place-items: start center; padding-top: 14dvh; }
+  body.m .modal-foot .btn { min-height: 42px; padding: 7px 18px; }
+  body.m .settings-inner { padding: 12px; }
+  body.m .settings-inner select { width: 100%; }
+  body.m .settings-inner .btn { min-height: 42px; }
+  body.m .bot { width: 64px; height: 64px; }
+  body.m.kb-open .bot { display: none; }
+
+  body.m .vkb { padding: 8px 5px 10px; }
+  body.m .vkb .label { display: none; }
+  body.m .vkb .r { gap: 4px; flex-wrap: wrap; }
+  body.m .vkb .k { height: 42px; max-width: none; min-width: 0; touch-action: manipulation; }
+  body.m .vkb .k.sep { flex: 0 0 100%; height: 2px; }             /* 聲調和特殊字母分成兩行 */
+  body.m .vkb .k.wide { flex-grow: 1.5; font-size: 13px; }
+  body.m .vkb .k.space { flex-grow: 4; }
+  body.m .vkb .k[data-key=enter] { flex-grow: 2; font-size: 12px; }
+  @media (orientation: landscape) and (max-height: 500px) {       /* 手機橫放：左邊單字拼湊、右邊表格 */
+    body.m #view-table.active { flex-direction: row; }
+    body.m .compose { width: 40%; margin: 10px 0 0 10px; }
+    body.m .cp-wrap { max-height: 40dvh; }
+    body.m.kb-open .band, body.m.kb-open .tabs, body.m.kb-open .tables .sheet-title { display: none; }
+    body.m .vkb .k { height: 32px; } body.m .vkb .r { flex-wrap: nowrap; } body.m .vkb .k.sep { flex: 0 0 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="band"><div class="inner">
+  <div class="search-box table-only" id="searchBox">
+    <button class="icon-btn" id="searchBtn" title="搜尋" aria-label="搜尋" aria-expanded="false">
+      <svg class="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <svg class="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <input type="text" id="search" placeholder="搜尋全部表格 / Tìm kiếm…" tabindex="-1">
+  </div>
+  <span class="gap"></span>
+  <div class="color-wrap">
+    <button class="icon-btn" id="botColorBtn" title="改變貓咪顏色" aria-label="改變貓咪顏色" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3z"/>
+        <circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg>
+      <span class="color-dot" id="botColorDot"></span>
+    </button>
+    <div class="color-pop" id="botColorPop" role="dialog" aria-label="貓咪顏色">
+      <div class="pop-title">貓咪顏色 Màu mèo</div>
+      <div class="swatches" id="botSwatches"></div>
+      <label class="custom">自訂顏色 <input type="color" id="botColorCustom"></label>
+    </div>
+  </div>
+  <button class="icon-btn table-only" id="kbToggle" title="越南文螢幕鍵盤：開啟時，點越南文欄位會自動出現" aria-label="越南文鍵盤">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 15h6"/></svg>
+  </button>
+  <div class="color-wrap table-only" id="layWrap">
+    <button class="icon-btn" id="layBtn" title="每列放幾張表格" aria-label="每列放幾張表格" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>
+    </button>
+    <div class="color-pop" id="layPop" role="dialog" aria-label="每列放幾張表格">
+      <div class="pop-title">每列幾張表格 Số bảng mỗi hàng</div>
+      <div class="lay-opts" id="layOpts"></div>
+    </div>
+  </div>
+  <button class="icon-btn table-only" id="addTable" title="新增表格" aria-label="新增表格">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+  </button>
+  <button class="icon-btn active" data-view="table" title="表格 Thuật ngữ" aria-label="表格">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M9.5 9v11"/></svg>
+  </button>
+  <button class="icon-btn" data-view="settings" title="設定 Cài đặt" aria-label="設定">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</div></div>
+
+<!-- ===== 表格 ===== -->
+<section class="view active" id="view-table">
+  <!-- 單字拼湊：打一個字 → 選單詞 → 換行再打 -->
+  <div class="compose" id="compose">
+    <div class="sheet-title">
+      <h2 class="serif">單字拼湊</h2><span class="count" id="cpCount"></span>
+      <button class="icon-btn sm" id="cpClear" title="全部清空"></button>
+      <button class="icon-btn sm" id="cpFold" title="收合"></button>
+    </div>
+    <div class="cp-wrap" id="cpWrap"><table>
+      <colgroup><col style="width:28px"><col style="width:28%"><col><col style="width:50px"><col style="width:26%"><col style="width:34px"></colgroup>
+      <tbody id="cpRows"></tbody>
+    </table></div>
+    <div class="cp-foot" id="cpFoot">
+      <div class="cp-text"><div class="cp-vi" id="cpVi"></div><div class="cp-zh" id="cpZh"></div></div>
+      <button class="icon-btn sm" id="cpSay" title="播放整句發音"></button>
+      <button class="icon-btn sm" id="cpCopy" title="複製越南文"></button>
+    </div>
+  </div>
+  <div class="tables" id="tables"></div>
+</section>
+
+<!-- ===== 設定 ===== -->
+<section class="view" id="view-settings">
+  <div class="settings-inner">
+    <div class="card">
+      <h3>翻譯引擎 / Công cụ dịch</h3>
+      <select id="engine">
+        <option value="google">Google 翻譯（免金鑰，非官方介面，品質較好）</option>
+        <option value="mymemory">MyMemory（免金鑰，品質普通）</option>
+      </select>
+      <p class="hint">若選用的引擎失敗，會自動改用另一個。兩者都需要連上網路。</p>
+    </div>
+    <div class="card">
+      <h3>發音 / Phát âm</h3>
+      <select id="voiceMode">
+        <option value="auto">自動（優先用電腦內建越南語語音，沒有就用 Google）</option>
+        <option value="google">一律用 Google 發音</option>
+      </select>
+      <p class="hint">Windows 可到「設定 → 時間與語言 → 語音」加入越南語語音，不用網路也能發音。</p>
+    </div>
+    <div class="card">
+      <h3>表格</h3>
+      <div class="row">
+        <button class="btn" id="resetCols">還原表格排列、大小與欄位</button>
+        <button class="btn" id="resetPro">還原預設「CAM專業術語」</button>
+        <button class="btn" id="resetCad">還原預設「CAD專業術語」</button>
+        <button class="btn" id="resetGen">還原預設「一般用語」</button>
+      </div>
+      <p class="hint">拖拉欄位名稱可調整欄位順序，拖拉欄位名稱右側邊線可調整寬度；拖拉每列左邊的 ⠿ 可調整列的順序。<br>
+        拖拉表格的右邊、下邊或右下角可調整表格大小，雙擊邊緣還原。<br>
+        拖拉表格名稱可換位置：放到別張表格的左右 = 排在同一列，放到兩列之間 = 自己一列；上方的排列圖示可直接選每列幾張。雙擊名稱可改名。<br>
+        手機：按住上方的表格名稱拖動可換順序；按住 ⠿ 拖動可調整列的順序。平板：先長按表格名稱或欄位名稱再拖。<br>
+        資料存在這台裝置的瀏覽器，電腦和手機各存一份、不會同步；清除瀏覽器資料會一起清掉。</p>
+    </div>
+  </div>
+</section>
+
+<footer>hyperMILL 中越翻譯 · 資料存在本機瀏覽器</footer>
+
+<!-- 可拖動的貓咪 BOT（形狀來自 cat.json：body.path，eyes x=50 y=43 spacing=17 scale=1.1） -->
+<div class="bot" id="bot" title="拖動我 Kéo tôi">
+  <!-- 毛絨貓由 open-bot-avatar 畫在這裡 -->
+  <div class="bot-avatar" id="botAvatar"></div>
+  <!-- 備用：套件載入失敗（例如沒網路）時顯示的平面貓 -->
+  <svg id="botFallback" viewBox="0 0 100 100" aria-hidden="true">
+    <path class="body" d="M50 23C68 23 82 30 82 45C82 58 68 65 50 65C32 65 18 58 18 45C18 30 32 23 50 23ZM24 42C21 32 20 22 22 15C23 11 26 10 29 12C34 16 39 21 44 28L36 42ZM64 42L56 28C61 21 66 16 71 12C74 10 77 11 78 15C80 22 79 32 76 42ZM38 56L62 56C70 56 74 66 74 76C74 83 70 86 63 86L37 86C30 86 26 83 26 76C26 66 30 56 38 56ZM70 72C77 74 81 70 80 64C79 60 81 57 84 58C87 59 88.5 63 88 68C87 77 80 83 70 81Z"/>
+    <g class="eyes" id="botEyes">
+      <g class="lid">
+        <ellipse class="eye" cx="41.5" cy="43" rx="4.4" ry="5.5"/>
+        <ellipse class="eye" cx="58.5" cy="43" rx="4.4" ry="5.5"/>
+        <circle class="shine" cx="42.8" cy="41.3" r="1.3"/>
+        <circle class="shine" cx="59.8" cy="41.3" r="1.3"/>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<div class="sug" id="sug" role="listbox" aria-label="可選的單詞"></div>
+
+<div class="vkb" id="vkb" aria-label="越南文鍵盤"><div class="label"><span>越南文鍵盤 Bàn phím tiếng Việt · 聲調鍵會加在游標所在的字上，再按一次同一個聲調可取消</span></div><div class="rows" id="vkbRows"></div></div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-head serif" id="modalTitle">確認</div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn" id="modalCancel">取消 Hủy</button>
+      <button class="btn danger" id="modalOk">確定</button>
+    </div>
+  </div>
+</div>
+
+<script src="homophone.js"></script>
+<script>
+/* ================= 預設資料（越南文為初版，建議請越南籍同事校對） ================= */
+// *_BASE：第一版就有的詞　*_MORE：第二版新增的詞（升級時只補這些，不會把你刪掉的舊詞加回來）
+const CAM_BASE = [
+  ["hyperMILL", "hyperMILL"], ["工單", "Lệnh gia công"], ["加工策略", "Chiến lược gia công"], ["加工特徵", "Đặc trưng gia công"], ["巨集", "Macro"], ["刀具資料庫", "Thư viện dao"],
+  ["後處理器", "Bộ hậu xử lý"], ["後處理", "Hậu xử lý"], ["模擬", "Mô phỏng"], ["機台模擬", "Mô phỏng máy"], ["刀具路徑", "Đường chạy dao"], ["NC程式", "Chương trình NC"],
+  ["G碼", "Mã G"], ["粗加工", "Gia công thô"], ["半精加工", "Gia công bán tinh"], ["精加工", "Gia công tinh"], ["殘料加工", "Gia công phần dư"], ["清角", "Làm sạch góc"],
+  ["等高加工", "Gia công theo mức Z"], ["等高精加工", "Gia công tinh theo mức Z"], ["輪廓加工", "Gia công biên dạng"], ["型腔加工", "Gia công hốc"], ["平面加工", "Gia công mặt phẳng"], ["面銑", "Phay mặt"],
+  ["側銑", "Phay sườn"], ["插銑", "Phay đâm"], ["擺線加工", "Gia công trochoid"], ["螺旋加工", "Gia công xoắn ốc"], ["鑽孔", "Khoan"], ["攻牙", "Taro ren"],
+  ["鉸孔", "Doa"], ["搪孔", "Khoét lỗ"], ["螺紋銑削", "Phay ren"], ["去毛邊", "Loại bỏ ba via"], ["三軸", "3 trục"], ["五軸", "5 trục"],
+  ["五軸聯動", "5 trục đồng thời"], ["3+2軸", "3+2 trục"], ["刀具", "Dao cụ"], ["球刀", "Dao cầu"], ["平刀", "Dao phay ngón đầu bằng"], ["圓鼻刀", "Dao bo góc"],
+  ["鑽頭", "Mũi khoan"], ["絲攻", "Mũi taro"], ["刀把", "Bầu kẹp dao"], ["刀柄", "Chuôi dao"], ["刀長", "Chiều dài dao"], ["刀徑", "Đường kính dao"],
+  ["刀刃長", "Chiều dài lưỡi cắt"], ["刀尖圓角", "Bán kính góc dao"], ["伸出長度", "Chiều dài nhô"], ["換刀", "Thay dao"], ["主軸轉速", "Tốc độ trục chính"], ["主軸", "Trục chính"],
+  ["轉速", "Tốc độ quay"], ["進給率", "Tốc độ tiến dao"], ["進給", "Bước tiến"], ["切削速度", "Tốc độ cắt"], ["切削深度", "Chiều sâu cắt"], ["步距", "Bước ngang"],
+  ["下刀", "Xuống dao"], ["螺旋下刀", "Xuống dao xoắn ốc"], ["斜線下刀", "Xuống dao dốc"], ["退刀", "Rút dao"], ["進刀", "Vào dao"], ["安全高度", "Chiều cao an toàn"],
+  ["安全距離", "Khoảng cách an toàn"], ["餘量", "Lượng dư"], ["順銑", "Phay thuận"], ["逆銑", "Phay nghịch"], ["冷卻液", "Dung dịch làm mát"], ["工件座標系", "Hệ tọa độ phôi"],
+  ["毛坯", "Phôi"], ["工件", "Chi tiết gia công"], ["夾具", "Đồ gá"], ["邊界", "Đường biên"], ["干涉檢查", "Kiểm tra va chạm"], ["碰撞", "Va chạm"],
+  ["過切", "Cắt lẹm"], ["機台", "Máy"]
+];
+const CAM_MORE = [
+  // 程式與工單
+  ["編程", "Lập trình"], ["主程式", "Chương trình chính"], ["副程式", "Chương trình con"], ["程式編號", "Số chương trình"], ["M碼", "Mã M"], ["循環", "Chu trình"],
+  ["工單列表", "Danh sách công việc"], ["參考工單", "Lệnh tham chiếu"], ["加工範圍", "Phạm vi gia công"], ["加工順序", "Trình tự gia công"], ["加工時間", "Thời gian gia công"], ["加工參數", "Thông số gia công"],
+  ["加工方向", "Hướng gia công"], ["刀具路徑計算", "Tính toán đường chạy dao"], ["切削模擬", "Mô phỏng cắt gọt"], ["虛擬機台", "Máy ảo"], ["最佳化", "Tối ưu hóa"],
+  // 加工方式
+  ["高速加工", "Gia công tốc độ cao"], ["高效粗加工", "Gia công thô hiệu suất cao"], ["二次粗加工", "Gia công thô lần hai"], ["等距精加工", "Gia công tinh cách đều"], ["投影精加工", "Gia công tinh theo phép chiếu"], ["平行加工", "Gia công song song"],
+  ["曲面加工", "Gia công bề mặt"], ["曲線加工", "Gia công theo đường cong"], ["清根", "Vét góc"], ["側刃加工", "Gia công bằng cạnh bên dao"], ["葉片加工", "Gia công cánh tuabin"], ["葉輪加工", "Gia công bánh công tác"],
+  ["溝槽加工", "Gia công rãnh"], ["雕刻", "Gia công khắc"], ["刻字", "Khắc chữ"], ["深孔鑽", "Khoan lỗ sâu"], ["啄鑽", "Khoan mổ"], ["斷屑鑽孔", "Khoan bẻ phoi"],
+  ["鑽中心孔", "Khoan tâm"], ["鑽孔循環", "Chu trình khoan"], ["四軸", "4 trục"], ["分度加工", "Gia công phân độ"], ["銑削", "Gia công phay"], ["車削", "Gia công tiện"],
+  ["車銑複合", "Phay tiện kết hợp"], ["研磨", "Gia công mài"], ["拋光", "Đánh bóng"], ["放電加工", "Gia công tia lửa điện"], ["線切割", "Cắt dây"],
+  // 刀具
+  ["銑刀", "Dao phay"], ["面銑刀", "Dao phay mặt đầu"], ["車刀", "Dao tiện"], ["倒角刀", "Dao vát mép"], ["T型刀", "Dao phay chữ T"], ["錐度刀", "Dao phay côn"],
+  ["桶形刀", "Dao phay hình trống"], ["成形刀", "Dao định hình"], ["螺紋銑刀", "Dao phay ren"], ["中心鑽", "Mũi khoan tâm"], ["鉸刀", "Mũi doa"], ["搪刀", "Dao khoét lỗ"],
+  ["鎢鋼刀", "Dao hợp kim"], ["刀片", "Mảnh cắt"], ["塗層", "Lớp phủ"], ["刀刃", "Lưỡi cắt"], ["刃數", "Số lưỡi cắt"], ["刀尖", "Mũi dao"],
+  ["刀號", "Số dao"], ["刀庫", "Ổ chứa dao"], ["筒夾", "Ống kẹp đàn hồi"], ["熱縮刀把", "Bầu kẹp nhiệt"], ["刀具磨耗", "Mòn dao"], ["刀具壽命", "Tuổi thọ dao"],
+  ["斷刀", "Gãy dao"], ["對刀", "So dao"], ["刀具補正", "Bù dao"], ["刀長補正", "Bù chiều dài dao"], ["刀徑補正", "Bù bán kính dao"],
+  // 切削條件
+  ["切削條件", "Điều kiện cắt"], ["每刃進給", "Lượng tiến dao mỗi răng"], ["每轉進給", "Lượng tiến dao mỗi vòng"], ["切削寬度", "Chiều rộng cắt"], ["切削力", "Lực cắt"], ["每層切深", "Chiều sâu mỗi lớp cắt"],
+  ["軸向切深", "Chiều sâu cắt hướng trục"], ["徑向切寬", "Chiều rộng cắt hướng kính"], ["側面餘量", "Lượng dư mặt bên"], ["底面餘量", "Lượng dư mặt đáy"], ["切屑", "Phoi"], ["排屑", "Thoát phoi"],
+  ["乾切削", "Cắt khô"], ["油霧", "Phun sương dầu"], ["中心出水", "Tưới nguội qua trục chính"], ["過載", "Quá tải"], ["振動", "Rung động"], ["震刀紋", "Vết rung dao"],
+  ["刀痕", "Vết dao"], ["殘留高度", "Chiều cao nhấp nhô"],
+  // 刀路與刀軸
+  ["刀軸", "Trục dao"], ["刀軸方向", "Hướng trục dao"], ["傾斜角", "Góc nghiêng"], ["前傾角", "Góc nghiêng trước"], ["側傾角", "Góc nghiêng bên"], ["加工面", "Mặt gia công"],
+  ["檢查面", "Mặt kiểm tra"], ["驅動面", "Mặt dẫn hướng"], ["停止面", "Mặt giới hạn"], ["安全平面", "Mặt phẳng an toàn"], ["最高點", "Điểm cao nhất"], ["最低點", "Điểm thấp nhất"],
+  ["連接路徑", "Đường nối"], ["垂直下刀", "Xuống dao thẳng đứng"], ["圓弧進刀", "Vào dao theo cung tròn"], ["切線進刀", "Vào dao tiếp tuyến"], ["快速移動", "Chạy dao nhanh"], ["空跑", "Chạy không tải"],
+  // 機台與裝夾
+  ["加工中心", "Trung tâm gia công"], ["CNC銑床", "Máy phay CNC"], ["車床", "Máy tiện"], ["控制器", "Bộ điều khiển"], ["工作台", "Bàn máy"], ["轉台", "Bàn xoay"],
+  ["旋轉軸", "Trục xoay"], ["擺動軸", "Trục nghiêng"], ["行程", "Hành trình"], ["行程極限", "Giới hạn hành trình"], ["機械原點", "Gốc máy"], ["工件原點", "Gốc phôi"],
+  ["程式原點", "Gốc chương trình"], ["回原點", "Về gốc"], ["探頭", "Đầu dò"], ["尋邊器", "Đầu dò cạnh"], ["裝夾", "Gá kẹp"], ["虎鉗", "Ê tô"],
+  ["壓板", "Thanh kẹp"], ["墊塊", "Khối kê"], ["校正", "Hiệu chỉnh"], ["單節執行", "Chạy từng câu lệnh"], ["試切", "Cắt thử"], ["首件", "Chi tiết đầu tiên"],
+];
+const CAD_BASE = [
+  ["倒角", "Vát mép"], ["公差", "Dung sai"], ["座標系", "Hệ tọa độ"], ["原點", "Gốc tọa độ"], ["曲面", "Bề mặt"], ["實體", "Khối đặc"]
+];
+const CAD_MORE = [
+  // 草圖與線條
+  ["草圖", "Bản phác thảo"], ["草圖平面", "Mặt phẳng phác thảo"], ["工作平面", "Mặt phẳng làm việc"], ["基準面", "Mặt phẳng chuẩn"], ["基準軸", "Trục chuẩn"], ["基準點", "Điểm chuẩn"],
+  ["直線", "Đường thẳng"], ["圓弧", "Cung tròn"], ["圓形", "Hình tròn"], ["矩形", "Hình chữ nhật"], ["多邊形", "Đa giác"], ["橢圓", "Hình elip"],
+  ["曲線", "Đường cong"], ["樣條曲線", "Đường spline"], ["中心線", "Đường tâm"], ["輪廓線", "Đường biên dạng"], ["構造線", "Đường dựng hình"], ["端點", "Điểm đầu mút"],
+  ["中點", "Trung điểm"], ["交點", "Giao điểm"], ["圓心", "Tâm đường tròn"], ["拘束", "Ràng buộc"], ["相切", "Tiếp xúc"], ["平行", "Song song"],
+  ["垂直", "Vuông góc"], ["同心", "Đồng tâm"], ["對稱", "Đối xứng"],
+  // 建模指令
+  ["特徵", "Đặc trưng"], ["拉伸", "Đùn khối"], ["旋轉", "Xoay"], ["掃掠", "Quét biên dạng"], ["放樣", "Nối biên dạng"], ["倒圓角", "Bo góc"],
+  ["薄殼", "Tạo vỏ mỏng"], ["拔模角", "Góc thoát khuôn"], ["加強肋", "Gân tăng cứng"], ["鏡像", "Đối xứng gương"], ["線性陣列", "Mảng tuyến tính"], ["圓形陣列", "Mảng tròn"],
+  ["移動", "Di chuyển"], ["複製", "Sao chép"], ["縮放", "Thu phóng"], ["偏移", "Offset"], ["修剪", "Cắt xén"], ["延伸", "Kéo dài"],
+  ["分割", "Chia tách"], ["投影", "Phép chiếu"], ["布林運算", "Phép toán Boolean"], ["聯集", "Phép hợp"], ["差集", "Phép trừ"], ["交集", "Phép giao"],
+  ["縫合曲面", "Khâu bề mặt"], ["填補曲面", "Vá bề mặt"], ["延伸曲面", "Kéo dài bề mặt"], ["封閉曲面", "Bề mặt kín"],
+  // 圖面與檔案
+  ["圖面", "Bản vẽ"], ["工程圖", "Bản vẽ kỹ thuật"], ["零件圖", "Bản vẽ chi tiết"], ["組合圖", "Bản vẽ lắp"], ["3D模型", "Mô hình 3D"], ["零件", "Chi tiết"],
+  ["組合件", "Cụm lắp ráp"], ["圖檔", "Tệp bản vẽ"], ["檔案格式", "Định dạng tệp"], ["匯入檔案", "Nhập tệp"], ["匯出檔案", "Xuất tệp"], ["圖層", "Lớp vẽ"],
+  ["標題欄", "Khung tên"], ["比例", "Tỷ lệ"], ["版本", "Phiên bản"], ["前視圖", "Hình chiếu đứng"], ["上視圖", "Hình chiếu bằng"], ["側視圖", "Hình chiếu cạnh"],
+  ["等角視圖", "Hình chiếu trục đo"], ["剖面圖", "Hình cắt"], ["局部放大圖", "Hình trích"],
+  // 尺寸與公差
+  ["尺寸", "Kích thước"], ["標註尺寸", "Ghi kích thước"], ["長度", "Chiều dài"], ["寬度", "Chiều rộng"], ["高度", "Chiều cao"], ["深度", "Chiều sâu"],
+  ["厚度", "Độ dày"], ["直徑", "Đường kính"], ["半徑", "Bán kính"], ["角度", "Góc độ"], ["面積", "Diện tích"], ["體積", "Thể tích"],
+  ["重量", "Trọng lượng"], ["間隙", "Khe hở"], ["配合公差", "Dung sai lắp ghép"], ["幾何公差", "Dung sai hình học"], ["上偏差", "Sai lệch trên"], ["下偏差", "Sai lệch dưới"],
+  ["真直度", "Độ thẳng"], ["平面度", "Độ phẳng"], ["真圓度", "Độ tròn"], ["圓柱度", "Độ trụ"], ["平行度", "Độ song song"], ["垂直度", "Độ vuông góc"],
+  ["同心度", "Độ đồng tâm"], ["位置度", "Độ vị trí"], ["偏擺", "Độ đảo"], ["表面粗糙度", "Độ nhám bề mặt"],
+  // 孔與溝槽
+  ["通孔", "Lỗ thông"], ["盲孔", "Lỗ tịt"], ["螺紋", "Ren"], ["螺紋孔", "Lỗ ren"], ["沉頭孔", "Lỗ bậc"], ["埋頭孔", "Lỗ vát côn"],
+  ["定位孔", "Lỗ định vị"], ["銷孔", "Lỗ chốt"], ["孔徑", "Đường kính lỗ"], ["溝槽", "Rãnh"], ["鍵槽", "Rãnh then"], ["凸台", "Vấu lồi"],
+  // 模具
+  ["模具", "Khuôn"], ["公模", "Khuôn đực"], ["母模", "Khuôn cái"], ["模仁", "Lõi khuôn"], ["分模線", "Đường phân khuôn"], ["分模面", "Mặt phân khuôn"],
+  ["電極", "Điện cực"], ["頂針", "Chốt đẩy"], ["滑塊", "Con trượt"], ["導柱", "Chốt dẫn hướng"], ["澆口", "Cổng phun"], ["縮水率", "Độ co ngót"],
+  // 材料
+  ["材料", "Vật liệu"], ["模具鋼", "Thép làm khuôn"], ["碳鋼", "Thép cacbon"], ["不鏽鋼", "Thép không gỉ"], ["鑄鐵", "Gang đúc"], ["鋁合金", "Hợp kim nhôm"],
+  ["鈦合金", "Hợp kim titan"], ["黃銅", "Đồng thau"], ["紅銅", "Đồng đỏ"], ["石墨", "Than chì"], ["塑膠", "Nhựa"], ["硬度", "Độ cứng"],
+  ["熱處理", "Nhiệt luyện"], ["表面處理", "Xử lý bề mặt"],
+];
+const GEN_BASE = [
+  ["你好", "Xin chào"], ["謝謝", "Cảm ơn"], ["對不起", "Xin lỗi"], ["沒關係", "Không sao"], ["是", "Vâng"], ["不是", "Không phải"],
+  ["可以", "Được"], ["不可以", "Không được"], ["我不懂", "Tôi không hiểu"], ["請再說一次", "Xin nói lại một lần nữa"], ["請說慢一點", "Xin nói chậm một chút"], ["等一下", "Đợi một chút"],
+  ["早安", "Chào buổi sáng"], ["再見", "Tạm biệt"], ["今天", "Hôm nay"], ["明天", "Ngày mai"], ["昨天", "Hôm qua"], ["上班", "Đi làm"],
+  ["下班", "Tan ca"], ["加班", "Tăng ca"], ["休息", "Nghỉ ngơi"], ["吃飯", "Ăn cơm"], ["幫忙", "Giúp đỡ"], ["完成了", "Xong rồi"],
+  ["有問題嗎", "Có vấn đề gì không"], ["小心", "Cẩn thận"], ["危險", "Nguy hiểm"], ["注意安全", "Chú ý an toàn"], ["開機", "Bật máy"], ["關機", "Tắt máy"],
+  ["戴手套", "Đeo găng tay"], ["戴護目鏡", "Đeo kính bảo hộ"]
+];
+const GEN_MORE = [
+  // 招呼與禮貌
+  ["午安", "Chào buổi chiều"], ["晚安", "Chúc ngủ ngon"], ["你好嗎", "Bạn khỏe không"], ["很高興認識你", "Rất vui được gặp bạn"], ["你叫什麼名字", "Bạn tên là gì"], ["不客氣", "Không có gì"],
+  ["辛苦了", "Bạn vất vả rồi"], ["請進", "Mời vào"], ["請坐", "Mời ngồi"], ["新年快樂", "Chúc mừng năm mới"], ["生日快樂", "Chúc mừng sinh nhật"],
+  // 溝通
+  ["我知道了", "Tôi biết rồi"], ["我不知道", "Tôi không biết"], ["聽得懂嗎", "Bạn có hiểu không"], ["這是什麼", "Đây là cái gì"], ["為什麼", "Tại sao"], ["怎麼做", "Làm như thế nào"],
+  ["多少", "Bao nhiêu"], ["什麼時候", "Khi nào"], ["在哪裡", "Ở đâu"], ["是誰", "Là ai"], ["請跟我來", "Xin đi theo tôi"], ["請看這裡", "Xin nhìn vào đây"],
+  ["請幫我", "Xin giúp tôi"], ["請確認", "Xin xác nhận"], ["請簽名", "Xin ký tên"], ["可以教我嗎", "Bạn có thể dạy tôi không"],
+  // 工作指示
+  ["我來示範", "Để tôi làm mẫu"], ["照這樣做", "Làm theo như thế này"], ["開始", "Bắt đầu"], ["停止", "Dừng lại"], ["繼續", "Tiếp tục"], ["快一點", "Nhanh lên một chút"],
+  ["慢慢來", "Cứ từ từ"], ["做得很好", "Làm tốt lắm"], ["做錯了", "Làm sai rồi"], ["重做", "Làm lại"], ["檢查", "Kiểm tra"], ["整理", "Sắp xếp"],
+  ["打掃", "Dọn dẹp"], ["搬東西", "Khiêng đồ"], ["開會", "Họp"],
+  // 時間
+  ["現在", "Bây giờ"], ["早上", "Buổi sáng"], ["中午", "Buổi trưa"], ["下午", "Buổi chiều"], ["晚上", "Buổi tối"], ["後天", "Ngày kia"],
+  ["這週", "Tuần này"], ["下週", "Tuần sau"], ["這個月", "Tháng này"], ["下個月", "Tháng sau"], ["現在幾點", "Bây giờ là mấy giờ"], ["星期一", "Thứ hai"],
+  ["星期二", "Thứ ba"], ["星期三", "Thứ tư"], ["星期四", "Thứ năm"], ["星期五", "Thứ sáu"], ["星期六", "Thứ bảy"], ["星期日", "Chủ nhật"],
+  // 上班
+  ["早班", "Ca sáng"], ["中班", "Ca chiều"], ["夜班", "Ca đêm"], ["交接班", "Giao ca"], ["打卡", "Chấm công"], ["請假", "Xin nghỉ phép"],
+  ["病假", "Nghỉ ốm"], ["遲到", "Đi muộn"], ["早退", "Về sớm"], ["薪水", "Tiền lương"], ["加班費", "Tiền tăng ca"], ["獎金", "Tiền thưởng"],
+  ["主管", "Quản lý"], ["組長", "Tổ trưởng"], ["同事", "Đồng nghiệp"], ["翻譯人員", "Phiên dịch viên"], ["客戶", "Khách hàng"],
+  // 地點
+  ["工廠", "Nhà máy"], ["辦公室", "Văn phòng"], ["倉庫", "Kho"], ["宿舍", "Ký túc xá"], ["員工餐廳", "Nhà ăn"], ["廁所", "Nhà vệ sinh"],
+  // 安全
+  ["緊急停止", "Dừng khẩn cấp"], ["緊急出口", "Lối thoát hiểm"], ["滅火器", "Bình chữa cháy"], ["急救箱", "Hộp sơ cứu"], ["受傷了", "Bị thương rồi"], ["叫救護車", "Gọi xe cấp cứu"],
+  ["失火了", "Cháy rồi"], ["戴安全帽", "Đội mũ bảo hộ"], ["穿安全鞋", "Đi giày bảo hộ"], ["戴耳塞", "Đeo nút bịt tai"], ["戴口罩", "Đeo khẩu trang"], ["禁止進入", "Cấm vào"],
+  ["禁止吸菸", "Cấm hút thuốc"], ["不要靠近", "Đừng lại gần"], ["不要用手摸", "Đừng dùng tay chạm vào"], ["有電危險", "Nguy hiểm có điện"], ["地板很滑", "Sàn rất trơn"], ["機器壞了", "Máy bị hỏng"],
+  ["機器有異音", "Máy có tiếng kêu lạ"], ["停電了", "Mất điện rồi"],
+  // 生產與品質
+  ["良品", "Hàng đạt"], ["不良品", "Hàng lỗi"], ["品質", "Chất lượng"], ["數量", "Số lượng"], ["材料不夠", "Không đủ vật liệu"], ["庫存", "Hàng tồn kho"],
+  ["出貨", "Xuất hàng"], ["交期", "Thời hạn giao hàng"],
+  // 生活
+  ["喝水", "Uống nước"], ["肚子餓", "Đói bụng"], ["我不舒服", "Tôi không khỏe"], ["看醫生", "Đi khám bệnh"], ["回家", "Về nhà"],
+];
+const toRows = list => list.map(([zh, vi]) => ({ zh, vi, hy: "" }));
+const MORE = { pro: CAM_MORE, cad: CAD_MORE, gen: GEN_MORE };
+const DEFAULTS = { pro: [...CAM_BASE, ...CAM_MORE], cad: [...CAD_BASE, ...CAD_MORE], gen: [...GEN_BASE, ...GEN_MORE] };
+const DEFAULT_SHEETS = [{ id: "pro", name: "CAM專業術語" }, { id: "cad", name: "CAD專業術語" }, { id: "gen", name: "一般用語" }];
+
+/* 欄位定義（所有表格共用同一組欄位順序與寬度） */
+const COLDEF = {
+  zh:  { label: "中文",     w: "22%" },
+  vi:  { label: "越南文",   w: "30%" },
+  say: { label: "發音",     w: "50px" },
+  hy:  { label: "中文諧音", w: "" }
+};
+const DEFAULT_ORDER = ["zh", "vi", "say", "hy"];
+
+/* ================= 圖示 ================= */
+const svg = (d, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+const ICON = {
+  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 'stroke-width="2"'),
+  unlock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/>', 'stroke-width="2"'),
+  translate: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.87 15.07l-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
+  homophone: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>'),
+  rename: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
+  copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/>'),
+  speaker: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
+  up: svg('<path d="M6 15l6-6 6 6"/>'),
+  trash: svg('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>')
+};
+
+/* ================= 儲存 ================= */
+const LS_SHEETS = "zhvi.sheets", LS_SET = "zhvi.settings";
+const keyOf = id => id === "pro" ? "zhvi.table" : id === "gen" ? "zhvi.general" : "zhvi.rows." + id;
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+let sheets = load(LS_SHEETS, null) || DEFAULT_SHEETS.map(s => ({ ...s }));
+const tables = {};
+sheets.forEach(s => tables[s.id] = load(keyOf(s.id), null) || (DEFAULTS[s.id] ? toRows(DEFAULTS[s.id]) : []));
+let settings = Object.assign({ engine: "google", voiceMode: "auto", colOrder: DEFAULT_ORDER, colW: {} }, load(LS_SET, {}));
+if (!Array.isArray(settings.colOrder) || settings.colOrder.length !== 4) settings.colOrder = [...DEFAULT_ORDER];
+if (!settings.size || typeof settings.size !== "object") settings.size = {};   // 每張表格拖過的大小 { id: { r 寬度比例, h 高度 } }
+const saveTable = t => save(keyOf(t), tables[t]);
+const saveSheets = () => save(LS_SHEETS, sheets);
+const saveSet = () => save(LS_SET, settings);
+
+/* 第二版：專業術語拆成 CAM / CAD 並補上新詞。只執行一次，使用者改過、鎖定、自己新增的列都保留 */
+function placeDefaultSheet(id) {          // 依預設順序把表格放回正確位置
+  const order = DEFAULT_SHEETS.map(s => s.id), before = order.slice(0, order.indexOf(id));
+  const at = Math.max(-1, ...before.map(b => sheets.findIndex(s => s.id === b))) + 1;
+  sheets.splice(at, 0, { ...DEFAULT_SHEETS.find(s => s.id === id) });
+}
+(function upgradeV2() {
+  const LS_VER = "zhvi.ver";
+  if (load(LS_VER, 1) >= 2) return;
+  const old = {};
+  Object.keys(localStorage).filter(k => /^zhvi\.(sheets|table|general|rows\.)/.test(k)).forEach(k => old[k] = localStorage.getItem(k));
+  if (Object.keys(old).length) {
+    save("zhvi.backup.v1", old);          // 升級前的完整備份
+    const hadPro = "zhvi.table" in old;
+    DEFAULT_SHEETS.forEach(({ id }) => {
+      if (!sheets.some(s => s.id === id)) placeDefaultSheet(id);
+      if (!tables[id]) tables[id] = toRows(DEFAULTS[id]);
+    });
+    const pro = sheets.find(s => s.id === "pro"); if (pro.name === "專業術語") pro.name = "CAM專業術語";
+    if (hadPro) {
+      const isCad = new Set(CAD_BASE.map(p => p[0]));
+      tables.cad = tables.pro.filter(r => isCad.has(r.zh.trim()));
+      tables.pro = tables.pro.filter(r => !isCad.has(r.zh.trim()));
+      // 修正第一版兩個不夠準的譯名（只改沒動過、沒鎖定的列）
+      [["工單", "Danh sách công việc", "Lệnh gia công"], ["去毛邊", "Ba via", "Loại bỏ ba via"]].forEach(([zh, from, to]) =>
+        tables.pro.forEach(r => { if (r.zh === zh && r.vi === from && !r.lock) { r.vi = to; if (r.hy) r.hy = viToHomophone(to); } }));
+    }
+    const have = new Set(Object.values(tables).flat().map(r => r.zh.trim()));
+    DEFAULT_SHEETS.forEach(({ id }) => {
+      tables[id].push(...toRows(MORE[id].filter(p => !have.has(p[0]))));
+      saveTable(id);
+    });
+    saveSheets();
+  }
+  save(LS_VER, 2);
+})();
+const nameOf = t => sheets.find(s => s.id === t)?.name || "";
+const ids = () => sheets.map(s => s.id);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sheet = t => document.querySelector(`.sheet[data-t="${t}"]`);
+
+/* 手機版：畫面窄，或手機橫放。切換時重畫表格 */
+const mqPhone = matchMedia("(max-width: 740px), (pointer: coarse) and (max-height: 500px)");
+const isTouch = () => matchMedia("(pointer: coarse)").matches;
+let phone = mqPhone.matches;
+document.body.classList.toggle("m", phone);
+mqPhone.addEventListener("change", () => { phone = mqPhone.matches; document.body.classList.toggle("m", phone); buildAll(); });
+function setStatus(t, msg, err) {
+  if (err) catState("blocked", 4000);                      // 出錯 → 貓咪驚嘆號
+  if (t === "compose") { cpNote(msg, err); return; }
+  const f = sheet(t)?.querySelector(".sheet-foot"); if (!f) return; f.textContent = msg; f.classList.toggle("err", !!err);
+}
+
+/* ================= 貓咪狀態 =================
+   idle 待機｜thinking 單格翻譯中｜working 整表翻譯中｜waiting 等你在視窗按確定｜blocked 出錯｜done 完成 */
+let catBusy = null, catFlash = null, catTimer = 0;
+function catApply() {
+  const s = catFlash || catBusy || ($("modal").classList.contains("open") ? "waiting" : "idle");
+  window.catStateName = s;
+  window.setCatState?.(s);
+}
+function catState(s, ms) {           // ms 有值 = 暫時顯示幾毫秒；沒有 = 持續狀態（傳 null 取消）
+  if (ms) { catFlash = s; clearTimeout(catTimer); catTimer = setTimeout(() => { catFlash = null; catApply(); }, ms); }
+  else catBusy = s;
+  catApply();
+}
+function updateCount(t) { sheet(t).querySelector(".count").textContent = `共 ${tables[t].length} 筆`; }
+
+/* ================= 自製視窗（確認 / 輸入） ================= */
+function openModal({ title = "確認", html = "", ok = "確定", danger = true, input = null }) {
+  return new Promise(resolve => {
+    const m = $("modal");
+    $("modalTitle").textContent = title;
+    $("modalBody").innerHTML = html + (input !== null ? `<input type="text" id="modalInput" value="${esc(input)}">` : "");
+    $("modalOk").textContent = ok;
+    $("modalOk").className = "btn " + (danger ? "danger" : "primary");
+    m.classList.add("open"); catApply();
+    const inp = $("modalInput");
+    if (inp) { inp.focus(); inp.select(); } else $("modalCancel").focus();
+    const done = v => {
+      m.classList.remove("open"); catApply(); document.removeEventListener("keydown", key);
+      $("modalOk").onclick = $("modalCancel").onclick = m.onclick = null; resolve(v);
+    };
+    const okVal = () => inp ? (inp.value.trim() || null) : true;
+    const key = e => { if (e.key === "Escape") done(input !== null ? null : false); if (e.key === "Enter" && inp) done(okVal()); };
+    $("modalOk").onclick = () => done(okVal());
+    $("modalCancel").onclick = () => done(input !== null ? null : false);
+    m.onclick = e => { if (e.target === m) done(input !== null ? null : false); };   // 點視窗外面 = 取消
+    document.addEventListener("keydown", key);
+  });
+}
+const confirmBox = o => openModal(o);
+const promptBox = o => openModal({ danger: false, ...o });
+
+/* ================= 圖示分頁 ================= */
+document.querySelectorAll(".icon-btn[data-view]").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".icon-btn[data-view]").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + b.dataset.view));
+  document.body.classList.toggle("in-settings", b.dataset.view === "settings");
+  if (b.dataset.view === "table") syncWidths();
+});
+const showTables = () => document.querySelector('.icon-btn[data-view="table"]').click();
+
+/* ================= 翻譯引擎 ================= */
+async function googleTranslate(q, sl, tl) {
+  const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error("Google HTTP " + r.status);
+  const j = await r.json();
+  return j[0].map(x => x[0]).join("");
+}
+async function myMemoryTranslate(q, sl, tl) {
+  const j = await (await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${sl}|${tl}`)).json();
+  if (String(j.responseStatus) !== "200") throw new Error("MyMemory: " + (j.responseDetails || j.responseStatus));
+  return j.responseData.translatedText;
+}
+const ENGINES = { google: googleTranslate, mymemory: myMemoryTranslate };
+async function translate(q, sl, tl) {
+  const order = settings.engine === "google" ? ["google", "mymemory"] : ["mymemory", "google"];
+  let err;
+  for (const n of order) { try { return (await ENGINES[n](q, sl, tl)).trim(); } catch (e) { err = e; } }
+  throw err;
+}
+
+/* 用表格中已有的詞先替換，讓長句也用指定譯法（排在前面的表格優先）。
+   「一般用語」和單一個字只在整格完全相同時才套用：「是」「可以」這類詞硬塞進句子會讓句子不通順 */
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+async function translateWithTerms(text, dir, selfRow) {
+  const all = ids().flatMap(t => tables[t].map(r => ({ r, inText: t !== "gen" && r.zh.trim().length > 1 })))
+    .filter(({ r }) => r !== selfRow && r.zh && r.vi)
+    .map(({ r, inText }) => dir === "zh-vi" ? { src: r.zh, tgt: r.vi, inText } : { src: r.vi, tgt: r.zh, inText })
+    .sort((a, b) => b.src.length - a.src.length);
+  const exact = all.find(p => p.src.toLowerCase() === text.toLowerCase());
+  if (exact) return exact.tgt;
+  const pairs = all.filter(p => p.inText);
+  const used = [];
+  let prepared = text;
+  if (pairs.length) {
+    const alt = pairs.map(p => escRe(p.src)).join("|");
+    const re = dir === "zh-vi" ? new RegExp(alt, "gi") : new RegExp(`(?<![\\p{L}\\p{N}])(?:${alt})(?![\\p{L}\\p{N}])`, "giu");
+    prepared = text.replace(re, m => {
+      const p = pairs.find(x => x.src.toLowerCase() === m.toLowerCase());
+      let i = used.indexOf(p); if (i < 0) { used.push(p); i = used.length - 1; }
+      return dir === "zh-vi" ? ` [T${i}] ` : `[T${i}]`;
+    });
+  }
+  const [s, t] = dir.split("-");
+  const out = await translate(prepared.trim(), s === "zh" ? "zh-TW" : "vi", t === "zh" ? "zh-TW" : "vi");
+  let res = out.replace(/[\[【［]\s*[Tt]\s*(\d+)\s*[\]】］]/g, (m, n, off) => {
+    const u = used[+n]; if (!u) return m;
+    if (t === "vi" && off > 0 && /^\p{Lu}\p{Ll}/u.test(u.tgt)) return u.tgt[0].toLowerCase() + u.tgt.slice(1);
+    return u.tgt;
+  });
+  if (t === "zh") res = res.replace(/\s+(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])\s+/g, "");
+  else res = res.replace(/\s{2,}/g, " ").replace(/\s+(?=[.,;:!?])/g, "").trim();
+  if (t === "vi") res = res.charAt(0).toUpperCase() + res.slice(1);
+  return res;
+}
+
+/* ================= 發音 ================= */
+let viVoice = null;
+function pickVoice() { viVoice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("vi")) || null; }
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let audio;
+function speakVi(text, t) {
+  if (!text) return;
+  if (settings.voiceMode === "auto" && viVoice) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.voice = viVoice; u.lang = viVoice.lang; u.rate = 0.85;
+    speechSynthesis.speak(u); return;
+  }
+  if (audio) audio.pause();
+  audio = new Audio(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=${encodeURIComponent(text)}`);
+  audio.play().catch(() => setStatus(t, "無法播放發音，請確認網路連線，或到設定加入越南語語音。", true));
+}
+
+/* ================= 排列：每一列放哪幾張 =================
+   settings.layout = [[表格, …], …] 使用者拖過的排法；沒有的話就照 settings.perRow（預設 2）由左到右排 */
+function layoutRows() {
+  const all = ids(), per = settings.perRow || 2;
+  if (!Array.isArray(settings.layout)) {
+    const rows = []; for (let i = 0; i < all.length; i += per) rows.push(all.slice(i, i + per)); return rows;
+  }
+  const rows = settings.layout.map(r => r.filter(t => all.includes(t))).filter(r => r.length);
+  all.filter(t => !rows.flat().includes(t)).forEach(t => {      // 新增的表格：最後一列還有位子就放進去，否則開新的一列
+    const last = rows.at(-1); if (last && last.length < per) last.push(t); else rows.push([t]);
+  });
+  return rows;
+}
+const rowOf = t => layoutRows().find(r => r.includes(t)) || [t];
+function saveLayout(rows) {                // rows = null → 照每列幾張自動排
+  if (rows) { settings.layout = rows; const o = rows.flat(); sheets.sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id)); saveSheets(); }
+  else delete settings.layout;
+  saveSet();
+  const y = $("tables").scrollTop; buildAll(); $("tables").scrollTop = y; markLayout();
+}
+function markLayout() {
+  $("layOpts").querySelectorAll("button").forEach(b => b.classList.toggle("on", !settings.layout && +b.dataset.n === (settings.perRow || 2)));
+}
+
+/* ================= 表格骨架 ================= */
+function buildAll() {
+  $("tables").innerHTML = `<div class="tabs" id="tabs" role="tablist"></div>` + layoutRows().map(row => `<div class="trow">` + row.map(t => `<div class="sheet" data-t="${t}"></div>`).join("") + `</div>`).join("");
+  ids().forEach(t => { buildSheet(t); render(t); });
+  layoutRows().forEach(applyRow);
+  buildTabs();
+  syncWidths();
+}
+/* 手機版的分頁：點一下切換，長按拖動換順序（電腦版不顯示） */
+function buildTabs() {
+  $("tabs").innerHTML = ids().map(t => `<button class="tab" role="tab" draggable="true" data-t="${t}">${esc(nameOf(t))}<small></small></button>`).join("");
+  $("tabs").querySelectorAll(".tab").forEach(b => {
+    const t = b.dataset.t;
+    b.onclick = () => showTab(t);
+    b.ondragstart = e => { drag = { type: "tab", t }; b.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); };
+    b.ondragend = () => { b.classList.remove("dragging"); clearMarks(); drag = null; };
+    b.ondragenter = b.ondragover = e => {
+      if (drag?.type !== "tab" || drag.t === t) return;
+      e.preventDefault(); clearMarks();
+      const r = b.getBoundingClientRect();
+      b.classList.add(e.clientX > r.left + r.width / 2 ? "drop-after" : "drop-before");
+    };
+    b.ondrop = e => {
+      if (drag?.type !== "tab" || drag.t === t) return;
+      e.preventDefault();
+      const from = drag.t, order = ids().filter(i => i !== from); drag = null;
+      order.splice(order.indexOf(t) + (b.classList.contains("drop-after") ? 1 : 0), 0, from);
+      const sizes = settings.layout && layoutRows().map(r => r.length);          // 電腦版拖過的排法：保留每列張數
+      sheets.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)); saveSheets();
+      saveLayout(sizes ? sizes.map(n => order.splice(0, n)) : null);
+    };
+    touchDrag(b);
+  });
+  showTab(settings.tab); markTabs();
+}
+function showTab(t) {
+  t = ids().includes(t) ? t : ids()[0];
+  document.querySelectorAll(".tables .sheet, .tab").forEach(e => e.classList.toggle("cur", e.dataset.t === t));
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t));
+  if (settings.tab !== t) { settings.tab = t; saveSet(); }
+  if (phone) document.querySelector(".tab.cur")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+const hits = {};                           // 搜尋時每張表找到幾筆
+function markTabs() {
+  const q = $("search").value.trim();
+  document.querySelectorAll(".tab").forEach(b => b.querySelector("small").textContent = q ? hits[b.dataset.t] ?? "" : "");
+}
+function buildSheet(t) {
+  const el = sheet(t);
+  el.innerHTML = `
+    <div class="sheet-title" draggable="${!phone}">
+      <h2 class="serif" title="拖拉可換位置，雙擊可改名">${esc(nameOf(t))}</h2><span class="count"></span>
+      <button class="icon-btn sm" data-act="fill" title="自動翻譯空白欄">${ICON.translate}</button>
+      <button class="icon-btn sm" data-act="hy" title="產生空白諧音">${ICON.homophone}</button>
+      <button class="icon-btn sm" data-act="rename" title="表格改名">${ICON.rename}</button>
+      <button class="icon-btn sm" data-act="remove" title="刪除整張表格">${ICON.trash}</button>
+    </div>
+    <div class="table-wrap"><table><colgroup></colgroup><thead></thead><tbody></tbody></table></div>
+    <div class="sheet-foot"></div>
+    <span class="rs rs-e" data-rs="e" title="拖拉調整寬度，雙擊還原"></span>
+    <span class="rs rs-s" data-rs="s" title="拖拉調整高度，雙擊還原"></span>
+    <span class="rs rs-se" data-rs="se" title="拖拉調整大小，雙擊還原"></span>`;
+  bindSheetDrag(t, el); bindSheetResize(t, el); applySize(t);
+  el.querySelector('[data-act="fill"]').onclick = e => fillTable(t, e.currentTarget);
+  el.querySelector('[data-act="hy"]').onclick = () => hyTable(t);
+  el.querySelector('[data-act="rename"]').onclick = () => renameTable(t);
+  el.querySelector("h2").ondblclick = () => renameTable(t);
+  el.querySelector('[data-act="remove"]').onclick = () => removeTable(t);
+  buildHead(t);
+}
+function colWidth(k) { return settings.colW[k] ? settings.colW[k] + "px" : COLDEF[k].w; }
+function buildHead(t) {
+  const tbl = sheet(t).querySelector("table");
+  tbl.querySelector("colgroup").innerHTML = `<col style="width:24px"><col style="width:32px">` +
+    settings.colOrder.map(k => `<col data-c="${k}" style="width:${colWidth(k)}">`).join("") + `<col style="width:30px">`;
+  tbl.querySelector("thead").innerHTML = `<tr><th></th><th></th>` +
+    settings.colOrder.map(k => `<th draggable="true" data-c="${k}" title="拖拉可調整欄位順序">${COLDEF[k].label}<span class="rz" title="拖拉調整寬度"></span></th>`).join("") +
+    `<th></th></tr>`;
+  tbl.querySelectorAll("th[data-c]").forEach(bindColumnHeader);
+}
+
+/* ================= 新增 / 改名 / 刪除表格 ================= */
+$("addTable").onclick = async () => {
+  const name = await promptBox({ title: "新增表格", html: "表格名稱：", input: `新表格 ${sheets.length + 1}`, ok: "新增" });
+  if (!name) return;
+  const id = "t" + Date.now().toString(36);
+  sheets.push({ id, name }); tables[id] = []; saveSheets(); saveTable(id);
+  settings.tab = id; buildAll();
+  sheet(id).querySelector("tr.new input")?.focus({ preventScroll: true });
+  sheet(id).scrollIntoView({ block: "center" });
+};
+async function renameTable(t) {
+  const name = await promptBox({ title: "表格改名", html: "新的名稱：", input: nameOf(t), ok: "儲存" });
+  if (!name) return;
+  sheets.find(s => s.id === t).name = name; saveSheets();
+  sheet(t).querySelector("h2").textContent = name; buildTabs();
+}
+async function removeTable(t) {
+  if (sheets.length <= 1) { setStatus(t, "至少要保留一張表格", true); return; }
+  const locked = tables[t].filter(r => r.lock).length;
+  const ok = await confirmBox({ title: "刪除整張表格？", ok: "刪除 Xóa",
+    html: `確定刪除「<b>${esc(nameOf(t))}</b>」？\n裡面 ${tables[t].length} 筆資料${locked ? `（含 ${locked} 筆鎖定）` : ""}會全部刪除，無法復原。` });
+  if (!ok) return;
+  sheets = sheets.filter(s => s.id !== t); delete tables[t];
+  resetRow(rowOf(t)); delete settings.size[t]; saveSet();
+  localStorage.removeItem(keyOf(t)); saveSheets(); buildAll();
+}
+
+/* ================= 表格內容 ================= */
+function cellHTML(k, r, isNew) {
+  if (k === "say") return `<td class="center" data-c="say"><button class="say" title="播放越南文發音" ${r.vi ? "" : "disabled"}>🔊</button></td>`;
+  const ph = isNew ? { zh: "＋ 中文…", vi: "hoặc tiếng Việt…", hy: "" }[k] : phone ? { zh: "中文", vi: "越南文", hy: "諧音" }[k] : "";
+  const im = k === "vi" && settings.kb ? ' inputmode="none"' : "";       // 用自製鍵盤時，不叫出手機本身的鍵盤
+  return `<td data-c="${k}"><input data-k="${k}"${im} value="${esc(r[k])}" title="${esc(r[k])}" placeholder="${ph}"></td>`;
+}
+function rowHTML(r, isNew) {
+  return `<td class="grip">${isNew ? "" : "⠿"}</td><td class="center lk">${isNew ? "" : lockBtn(r)}</td>` +
+    settings.colOrder.map(k => cellHTML(k, r, isNew)).join("") +
+    `<td class="center dl">${isNew ? "" : '<button class="del" title="刪除這一列">✕</button>'}</td>`;
+}
+function render(t) {
+  const q = $("search").value.trim().toLowerCase();
+  const tb = sheet(t).querySelector("tbody"); tb.innerHTML = "";
+  sheet(t).querySelector("table").classList.toggle("searching", !!q);
+  hits[t] = 0;
+  tables[t].forEach(r => {
+    if (q && !`${r.zh} ${r.vi} ${r.hy}`.toLowerCase().includes(q)) return;
+    hits[t]++;
+    tb.appendChild(makeRow(t, r, false));
+  });
+  tb.appendChild(makeRow(t, { zh: "", vi: "", hy: "" }, true));
+  updateCount(t);
+}
+const renderAll = () => ids().forEach(render);
+
+function makeRow(t, r, isNew) {
+  const tr = document.createElement("tr");
+  if (isNew) tr.className = "new";
+  tr.innerHTML = rowHTML(r, isNew);
+  const say = tr.querySelector(".say");
+  tr.querySelectorAll("input").forEach(inp => {
+    inp.oninput = () => {
+      if (isNew && !tables[t].includes(r)) {    // 開始輸入 → 變成正式的一列
+        tables[t].push(r); isNew = false; tr.classList.remove("new");
+        tr.firstElementChild.textContent = "⠿";
+        tr.children[1].innerHTML = lockBtn(r);
+        tr.lastElementChild.innerHTML = '<button class="del" title="刪除這一列">✕</button>';
+        bindDel(t, tr, r); bindRowDrag(t, tr, r); bindLock(t, tr, r);
+        sheet(t).querySelector("tbody").appendChild(makeRow(t, { zh: "", vi: "", hy: "" }, true));
+        updateCount(t);
+      }
+      r[inp.dataset.k] = inp.value; inp.title = inp.value; saveTable(t);
+      say.disabled = !r.vi;
+    };
+    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); moveDown(tr, inp.dataset.k); } };
+    inp.onchange = async () => {
+      if (inp.dataset.k === "hy") return;
+      if (inp.dataset.k === "zh" && !r.zh.trim()) {      // 中文清空 → 越南文和諧音一起清空（反過來不會）
+        r.zh = r.vi = r.hy = ""; saveTable(t);
+        tr.querySelectorAll("input").forEach(i => { i.value = ""; i.title = ""; });
+        say.disabled = true;
+        return;
+      }
+      if (inp.dataset.k === "vi" && !r.vi.trim()) {      // 越南文清空 → 諧音一起清空（清空諧音不會動越南文）
+        r.vi = r.hy = ""; saveTable(t);
+        const hy = tr.querySelector('input[data-k="hy"]'); hy.value = hy.title = "";
+        say.disabled = true;
+      }
+      await autoFill(t, tr, r, inp.dataset.k);
+      fillHomophone(t, tr, r);
+    };
+  });
+  say.onclick = () => speakVi(r.vi, t);
+  if (!isNew) { bindDel(t, tr, r); bindRowDrag(t, tr, r); bindLock(t, tr, r); }
+  return tr;
+}
+function bindDel(t, tr, r) {
+  const b = tr.querySelector(".del"); if (!b) return;
+  b.onclick = async () => {
+    if (r.lock) return;
+    const label = [r.zh, r.vi].filter(Boolean).map(esc).join("　/　") || "（空白列）";
+    const ok = await confirmBox({ title: "刪除這一列？", ok: "刪除 Xóa",
+      html: `確定要從「${esc(nameOf(t))}」刪除：\n<b>${label}</b>\n刪除後無法復原。` });
+    if (!ok) return;
+    tables[t].splice(tables[t].indexOf(r), 1); saveTable(t); tr.remove(); updateCount(t);
+    setStatus(t, `已刪除「${r.zh || r.vi}」`);
+  };
+}
+function moveDown(tr, k) { const n = tr.nextElementSibling; if (n) n.querySelector(`input[data-k="${k}"]`)?.focus(); }
+
+/* ================= 鎖定：鎖住的列不能修改、不能刪除 ================= */
+function lockBtn(r) {
+  return `<button class="lock" title="${r.lock ? "已鎖定，點一下解鎖" : "點一下鎖定這一列"}">${r.lock ? ICON.lock : ICON.unlock}</button>`;
+}
+function applyLock(tr, r) {
+  tr.classList.toggle("locked", !!r.lock);
+  tr.querySelectorAll("input").forEach(i => i.readOnly = !!r.lock);
+  const b = tr.querySelector(".lock");
+  if (b) { b.innerHTML = r.lock ? ICON.lock : ICON.unlock; b.title = r.lock ? "已鎖定，點一下解鎖" : "點一下鎖定這一列"; }
+}
+function bindLock(t, tr, r) {
+  applyLock(tr, r);
+  tr.querySelector(".lock").onclick = () => {
+    r.lock = !r.lock; saveTable(t); applyLock(tr, r);
+    setStatus(t, `${r.lock ? "已鎖定" : "已解鎖"}「${r.zh || r.vi}」`);
+  };
+}
+
+/* ================= 手指拖拉 =================
+   瀏覽器的拖拉只認滑鼠，這裡把手指的動作轉成同樣的 dragstart / dragover / drop，下面的拖拉程式就能共用。
+   hold = 0：一動就拖（⠿ 把手）；hold > 0：長按才拖，直接滑動仍是捲動 */
+let finger = null;
+function fireDrag(el, type) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: finger.x, clientY: finger.y });
+  e.dataTransfer = { setData() {} };
+  return !el.dispatchEvent(e);                             // true = 可以放在這裡
+}
+function touchDrag(h, el = h, hold = 300) {
+  h.addEventListener("touchstart", e => {
+    if (finger) return endTouch(false);                    // 第二根手指 = 取消
+    const b = e.target.closest("button, .rz");
+    if (e.touches.length > 1 || (b && b !== h) || (hold && !el.draggable)) return;
+    const p = e.touches[0];
+    finger = { el, x: p.clientX, y: p.clientY, x0: p.clientX, y0: p.clientY, can: el.draggable };
+    el.draggable = false;                                  // 不讓瀏覽器自己的長按拖曳插手
+    if (hold) finger.timer = setTimeout(beginTouch, hold);
+  }, { passive: true });
+  h.addEventListener("touchmove", e => {
+    if (!finger) return;
+    finger.x = e.touches[0].clientX; finger.y = e.touches[0].clientY;
+    if (!finger.on) {
+      const far = Math.hypot(finger.x - finger.x0, finger.y - finger.y0);
+      if (hold) { if (far > 10) endTouch(false); return; }
+      if (far < 5) return;
+      beginTouch(); if (!finger) return;
+    }
+    e.preventDefault(); overTouch();
+  }, { passive: false });
+  h.addEventListener("touchend", e => { if (finger?.on) e.preventDefault(); endTouch(true); }, { passive: false });
+  h.addEventListener("touchcancel", () => endTouch(false));
+  h.addEventListener("contextmenu", e => { if (finger) e.preventDefault(); });
+}
+function beginTouch() {
+  const { el } = finger;
+  el.draggable = true; fireDrag(el, "dragstart"); el.draggable = false;
+  if (!drag) return endTouch(false);
+  finger.on = true; navigator.vibrate?.(15);
+  finger.box = drag.type === "col" ? null : el.closest(".table-wrap, .cp-wrap, .tabs, .tables");
+  finger.ghost = document.createElement("div"); finger.ghost.className = "drag-ghost";
+  finger.ghost.textContent = drag.type === "row" ? drag.r.zh || drag.r.vi || "（空白列）" : drag.type === "piece" ? pieces[drag.i].zh : drag.type === "col" ? COLDEF[drag.k].label : nameOf(drag.t);
+  document.body.append(finger.ghost);
+  overTouch(); edgeScroll();
+}
+function overTouch() {
+  finger.ghost.style.transform = `translate(${finger.x}px, ${finger.y}px) translate(-50%, -150%)`;
+  const hit = document.elementFromPoint(finger.x, finger.y);
+  finger.hit = hit && fireDrag(hit, "dragover") ? hit : null;
+  if (!finger.hit) clearMarks();
+}
+function edgeScroll() {                                    // 拖到清單邊緣時自動捲動
+  if (!finger?.on) return;
+  const box = finger.box;
+  if (box) {
+    const b = box.getBoundingClientRect(), x = box.scrollLeft, y = box.scrollTop;
+    const pull = (v, a, z) => v < a + 44 ? -Math.min(10, (a + 44 - v) / 4) : v > z - 44 ? Math.min(10, (v - z + 44) / 4) : 0;
+    if (box.scrollHeight > box.clientHeight) box.scrollTop += pull(finger.y, b.top, b.bottom);
+    if (box.scrollWidth > box.clientWidth) box.scrollLeft += pull(finger.x, b.left, b.right);
+    if (box.scrollLeft !== x || box.scrollTop !== y) overTouch();
+  }
+  finger.raf = requestAnimationFrame(edgeScroll);
+}
+function endTouch(ok) {
+  if (!finger) return;
+  const f = finger;
+  clearTimeout(f.timer); cancelAnimationFrame(f.raf); f.ghost?.remove();
+  if (f.on) {
+    if (ok && f.hit?.isConnected) fireDrag(f.hit, "drop");
+    fireDrag(f.el, "dragend");
+  }
+  f.el.draggable = f.can; finger = null;
+}
+
+/* ================= 拖拉：列順序 ================= */
+let drag = null;   // { type: "row", t, r, tr }、{ type: "col", k }、{ type: "sheet" | "tab", t } 或 { type: "piece", i }
+function clearMarks() { document.querySelectorAll(".drop-before,.drop-after").forEach(e => e.classList.remove("drop-before", "drop-after")); }
+function bindRowDrag(t, tr, r) {
+  const grip = tr.querySelector(".grip");
+  grip.title = "拖拉調整順序";
+  grip.onpointerdown = e => { if (e.pointerType === "mouse" && !$("search").value.trim()) tr.draggable = true; };
+  touchDrag(grip, tr, 0);
+  tr.ondragstart = e => {
+    if (!tr.draggable) return;
+    drag = { type: "row", t, r, tr }; tr.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "");
+  };
+  tr.ondragend = () => { tr.draggable = false; tr.classList.remove("dragging"); clearMarks(); drag = null; };
+  tr.ondragenter = tr.ondragover = e => {
+    if (!drag || drag.type !== "row" || drag.t !== t || drag.tr === tr) return;
+    e.preventDefault(); clearMarks();
+    const b = tr.getBoundingClientRect();
+    tr.classList.add(e.clientY > b.top + b.height / 2 ? "drop-after" : "drop-before");
+  };
+  tr.ondrop = e => {
+    if (!drag || drag.type !== "row" || drag.t !== t) return;
+    e.preventDefault();
+    const list = tables[t], after = tr.classList.contains("drop-after");
+    list.splice(list.indexOf(drag.r), 1);
+    let to = list.indexOf(r); to = to < 0 ? list.length : to + (after ? 1 : 0);
+    list.splice(to, 0, drag.r);
+    saveTable(t); render(t);
+  };
+}
+// 「新增列」當放置目標 = 放到最後
+document.addEventListener("dragover", e => {
+  const tr = e.target.closest?.("tr.new");
+  if (!tr || !drag || drag.type !== "row" || tr.closest(".sheet").dataset.t !== drag.t) return;
+  e.preventDefault(); clearMarks(); tr.classList.add("drop-before");
+});
+document.addEventListener("drop", e => {
+  const tr = e.target.closest?.("tr.new");
+  if (!tr || !drag || drag.type !== "row" || tr.closest(".sheet").dataset.t !== drag.t) return;
+  e.preventDefault();
+  const list = tables[drag.t]; list.splice(list.indexOf(drag.r), 1); list.push(drag.r);
+  saveTable(drag.t); render(drag.t);
+});
+
+/* ================= 拖拉：欄位順序、欄寬 ================= */
+function bindColumnHeader(th) {
+  const k = th.dataset.c;
+  th.ondragstart = e => { drag = { type: "col", k }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); };
+  th.ondragend = () => { clearMarks(); drag = null; };
+  th.ondragover = e => {
+    if (!drag || drag.type !== "col" || drag.k === k) return;
+    e.preventDefault(); clearMarks();
+    const b = th.getBoundingClientRect();
+    th.classList.add(e.clientX > b.left + b.width / 2 ? "drop-after" : "drop-before");
+  };
+  th.ondrop = e => {
+    if (!drag || drag.type !== "col") return;
+    e.preventDefault();
+    const after = th.classList.contains("drop-after");
+    const order = settings.colOrder.filter(c => c !== drag.k);
+    order.splice(order.indexOf(k) + (after ? 1 : 0), 0, drag.k);
+    settings.colOrder = order; saveSet();
+    ids().forEach(t => { buildHead(t); render(t); });
+  };
+  touchDrag(th);
+  const rz = th.querySelector(".rz");
+  rz.onpointerdown = e => {
+    if (e.button) return;
+    e.preventDefault(); e.stopPropagation(); rz.setPointerCapture(e.pointerId);
+    th.draggable = false; rz.classList.add("on");
+    const startX = e.clientX, startW = th.offsetWidth;
+    const move = ev => {
+      const w = Math.max(44, Math.round(startW + ev.clientX - startX));
+      settings.colW[k] = w;
+      document.querySelectorAll(`col[data-c="${k}"]`).forEach(c => c.style.width = w + "px");
+    };
+    const up = () => {
+      rz.onpointermove = rz.onpointerup = rz.onpointercancel = null;
+      th.draggable = true; rz.classList.remove("on"); saveSet();
+    };
+    rz.onpointermove = move; rz.onpointerup = rz.onpointercancel = up;
+  };
+  rz.ondragstart = e => e.preventDefault();
+}
+
+/* ================= 拖拉：整張表格換位置 =================
+   放到某一列的左邊 / 中間 / 右邊 = 加進那一列；放到兩列之間（或一列的下緣）= 自己開新的一列 */
+function bindSheetDrag(t, el) {
+  const title = el.querySelector(".sheet-title");
+  title.ondragstart = e => {
+    drag = { type: "sheet", t }; el.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "");
+  };
+  title.ondragend = () => { el.classList.remove("dragging"); showDrop(null); drag = null; };
+  touchDrag(title);
+}
+function dropSpot(x, y) {
+  const rows = [...$("tables").querySelectorAll(".trow")];
+  for (let k = 0; k < rows.length; k++) {
+    const b = rows[k].getBoundingClientRect();
+    if (y < b.top) return { k, at: -1 };
+    if (y <= b.bottom - Math.min(90, b.height * .22))
+      return { k, at: [...rows[k].children].filter(c => { const r = c.getBoundingClientRect(); return x > r.left + r.width / 2; }).length };
+    if (y <= b.bottom) return { k: k + 1, at: -1 };
+  }
+  return { k: rows.length, at: -1 };
+}
+function movedRows(t, spot) {              // 回傳新的排法；位置沒變就回傳 null
+  const rows = layoutRows(), before = JSON.stringify(rows);
+  if (spot.at < 0) rows.splice(spot.k, 0, ["*"]); else rows[spot.k].splice(spot.at, 0, "*");
+  const next = rows.map(r => r.filter(i => i !== t).map(i => i === "*" ? t : i)).filter(r => r.length);
+  return JSON.stringify(next) === before ? null : next;
+}
+function showDrop(spot) {
+  document.querySelector(".drop-line")?.remove();
+  if (!spot) return;
+  const box = $("tables"), o = box.getBoundingClientRect(), rows = [...box.querySelectorAll(".trow")], line = document.createElement("div");
+  line.className = "drop-line";
+  const put = (l, t, w, h) => line.style.cssText = `left:${l - o.left + box.scrollLeft}px;top:${t - o.top + box.scrollTop}px;width:${w}px;height:${h}px`;
+  if (spot.at < 0) {
+    const up = rows[spot.k - 1]?.getBoundingClientRect(), dn = rows[spot.k]?.getBoundingClientRect(), r = up || dn;
+    put(r.left, up ? up.bottom + 18 : dn.top - 22, r.width, 4);
+  } else {
+    const cs = [...rows[spot.k].children].map(c => c.getBoundingClientRect()), prev = cs[spot.at - 1], c = prev || cs[0];
+    put(prev ? prev.right + 18 : c.left - 22, c.top, 4, c.height);
+  }
+  box.append(line);
+}
+$("tables").ondragenter = $("tables").ondragover = e => {
+  if (drag?.type !== "sheet") return;
+  e.preventDefault();
+  const spot = dropSpot(e.clientX, e.clientY);
+  showDrop(movedRows(drag.t, spot) && spot);
+};
+$("tables").ondrop = e => {
+  if (drag?.type !== "sheet") return;
+  e.preventDefault();
+  const t = drag.t, from = rowOf(t), next = movedRows(t, dropSpot(e.clientX, e.clientY));
+  if (!next) return;
+  showDrop(null); drag = null;                             // 表格會重畫，收不到 dragend，這裡先清掉
+  resetRow([...from, ...next.find(r => r.includes(t))]);   // 鄰居變了，這兩列重新平分寬度
+  saveLayout(next);
+};
+
+/* ================= 拖拉：整張表格縮放（右邊 = 寬、下邊 = 高、右下角 = 兩者） ================= */
+const MIN_W = 320, MIN_H = 180, GAP = 40;
+function setSize(t, key, v) {             // r = 佔一列的比例，s = 右邊留白的比例，h = 高度 px；0 = 還原自動
+  const z = { ...(settings.size[t] || {}) }; delete z.w;
+  if (v) z[key] = key === "h" ? Math.round(v) : +v.toFixed(5); else delete z[key];
+  if (z.r || z.h || z.s) settings.size[t] = z; else delete settings.size[t];
+}
+function applySize(t) {
+  const el = sheet(t), h = settings.size[t]?.h;
+  el.classList.toggle("sized-h", !!h); el.style.setProperty("--h", (h || 0) + "px");
+}
+function applyRow(row) {                  // 同一列依比例分寬度，沒設定的取平均
+  const set = row.map(t => settings.size[t]?.r).filter(Boolean), avg = set.length ? set.reduce((a, b) => a + b) / set.length : 1;
+  row.forEach(t => sheet(t).style.flexGrow = (settings.size[t]?.r || avg) * 1000);
+  const el = sheet(row[0]).parentElement, spare = settings.size[row.at(-1)]?.s || 0;
+  el.classList.toggle("spare", !!spare && !!set.length); el.style.setProperty("--s", spare * 1000);
+  el.style.minWidth = row.length * MIN_W + (row.length - 1) * GAP + "px";      // 一列放太多張時，左右捲動而不是擠到看不清楚
+}
+function resetRow(row) { row.forEach(t => { setSize(t, "r", 0); setSize(t, "s", 0); }); }
+function pageSize() {                     // 表格區扣掉四周 40px 之後的寬高
+  const box = $("tables"), cs = getComputedStyle(box);
+  return { w: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+           h: box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 1 };   // 少 1px，避免小數進位多出捲軸
+}
+function bindSheetResize(t, el) {
+  el.querySelectorAll(".rs").forEach(h => {
+    const dir = h.dataset.rs;
+    h.onpointerdown = e => {
+      if (e.button) return;
+      e.preventDefault();
+      const box = $("tables"), page = pageSize(), x0 = e.clientX, y0 = e.clientY;
+      const w0 = el.getBoundingClientRect().width, h0 = el.offsetHeight;
+      const autoH = page.h - (box.classList.contains("multi") ? 50 : 0);
+      const row = rowOf(t), mate = row[row.indexOf(t) + 1];             // 同一列右邊的表格：一張變寬，另一張就變窄
+      const widths = row.map(i => sheet(i).getBoundingClientRect().width), rowR = el.parentElement.getBoundingClientRect();
+      const avail = rowR.width - GAP * (row.length - 1);
+      const spare0 = Math.max(0, rowR.right - sheet(row.at(-1)).getBoundingClientRect().right);
+      const sum = w0 + (mate ? sheet(mate).getBoundingClientRect().width : spare0);   // 最右邊那張：跟右邊的空白互換
+      const maxW = mate ? sum - MIN_W : sum;
+      let moved = false, keep = null;
+      const move = ev => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0;
+        if (!moved) {
+          if (Math.abs(dx) + Math.abs(dy) < 3) return;       // 只是點一下，不算拖拉
+          moved = true; h.classList.add("on"); document.body.classList.add("resizing");
+          keep = document.createElement("i");                // 撐住捲動範圍，縮小時畫面才不會跳
+          keep.style.cssText = `position:absolute;left:0;width:1px;height:1px;top:${box.scrollHeight - 1}px`;
+          box.append(keep);
+        }
+        if (dir !== "s" && maxW > MIN_W) {
+          const w = Math.max(MIN_W, Math.min(maxW, w0 + dx));
+          row.forEach((i, n) => { setSize(i, "r", widths[n] / avail); setSize(i, "s", 0); });
+          const rest = sum - w, spare = mate ? spare0 : rest < 10 ? 0 : rest;           // 拉到最右邊 = 填滿
+          setSize(t, "r", (!mate && !spare ? sum : w) / avail);
+          if (mate) setSize(mate, "r", rest / avail);
+          setSize(row.at(-1), "s", spare / avail);
+          applyRow(row);
+        }
+        if (dir !== "e") {
+          const v = Math.max(MIN_H, Math.min(page.h, h0 + dy));
+          setSize(t, "h", Math.abs(v - autoH) < 5 ? 0 : v);  // 拉回原本高度附近 = 自動
+          applySize(t);
+        }
+        syncWidths();
+      };
+      const up = () => {
+        h.removeEventListener("pointermove", move);
+        h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+        h.classList.remove("on"); document.body.classList.remove("resizing"); keep?.remove();
+        if (moved) { saveSet(); syncWidths(); }
+      };
+      h.setPointerCapture(e.pointerId);
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+    };
+    h.ondblclick = () => {
+      if (dir !== "s") { resetRow(rowOf(t)); applyRow(rowOf(t)); }
+      if (dir !== "e") { setSize(t, "h", 0); applySize(t); }
+      saveSet(); syncWidths();
+    };
+  });
+}
+
+/* 量出一頁高度、判斷有沒有第二列，並讓表格寬度對齊表頭（捲軸在表格外側） */
+function syncWidths() {
+  const box = $("tables"), list = [...box.querySelectorAll(".sheet")];
+  if (!box.clientWidth) return;                              // 在設定頁時量不到
+  box.style.setProperty("--ph", Math.max(MIN_H, pageSize().h) + "px");
+  $("compose").style.setProperty("--sb", box.offsetWidth - box.clientWidth + "px");   // 右邊跟表格對齊（扣掉捲軸）
+  box.classList.toggle("multi", list.length > 1 && list.at(-1).offsetTop > list[0].offsetTop);
+  list.forEach(el => { el.querySelector("table").style.width = el.querySelector(".sheet-title").offsetWidth + "px"; });
+}
+new ResizeObserver(syncWidths).observe($("tables"));
+
+/* ================= 自動翻譯 / 諧音（各表表頭的圖示） ================= */
+async function autoFill(t, tr, r, changedKey) {
+  const dir = changedKey === "zh" ? "zh-vi" : "vi-zh";
+  const src = r[changedKey].trim(), dstKey = changedKey === "zh" ? "vi" : "zh";
+  if (!src || r[dstKey].trim()) return;
+  const cell = tr.querySelector(`input[data-k="${dstKey}"]`);
+  cell.parentElement.classList.add("busy"); cell.value = "翻譯中…";
+  if (!catBusy) catState("thinking");
+  try {
+    r[dstKey] = await translateWithTerms(src, dir, r);
+    saveTable(t);
+    setStatus(t, `「${src}」→「${r[dstKey]}」`);
+  } catch (e) {
+    setStatus(t, "翻譯失敗：" + e.message + "（請確認網路連線）", true);
+  } finally {
+    if (catBusy === "thinking") catState(null);
+    cell.parentElement.classList.remove("busy");
+    cell.value = r[dstKey]; cell.title = r[dstKey];
+    tr.querySelector(".say").disabled = !r.vi;
+  }
+}
+function fillHomophone(t, tr, r) {
+  if (!r.vi.trim() || r.hy.trim()) return;
+  r.hy = viToHomophone(r.vi); saveTable(t);
+  const inp = tr.querySelector('input[data-k="hy"]'); inp.value = inp.title = r.hy;
+}
+function hyTable(t) {
+  let n = 0;
+  tables[t].forEach(r => { if (!r.lock && r.vi.trim() && !r.hy.trim()) { r.hy = viToHomophone(r.vi); n++; } });
+  saveTable(t); render(t);
+  if (n) catState("done", 4000);
+  setStatus(t, n ? `已產生 ${n} 筆諧音（粗略參考，請再手動修改）` : "沒有空白的諧音欄（要重產請先清空該格）");
+}
+async function fillTable(t, btn) {
+  const todo = tables[t].filter(r => !r.lock && ((r.zh.trim() && !r.vi.trim()) || (r.vi.trim() && !r.zh.trim())));
+  if (!todo.length) { setStatus(t, "沒有需要翻譯的空白欄"); return; }
+  btn.disabled = true; btn.classList.add("busy");
+  catState("working");
+  let n = 0, failed = false;
+  for (const r of todo) {
+    const k = r.zh.trim() ? "zh" : "vi";
+    try {
+      r[k === "zh" ? "vi" : "zh"] = await translateWithTerms(r[k].trim(), k === "zh" ? "zh-vi" : "vi-zh", r); n++;
+      if (r.vi.trim() && !r.hy.trim()) r.hy = viToHomophone(r.vi);
+    } catch (e) { setStatus(t, "翻譯失敗：" + e.message, true); failed = true; break; }
+    setStatus(t, `翻譯中… ${n}/${todo.length}`);
+  }
+  saveTable(t); render(t);
+  catState(null);
+  if (!failed) { setStatus(t, `已自動翻譯 ${n} 筆`); catState("done", 4000); }
+  btn.disabled = false; btn.classList.remove("busy");
+}
+$("search").oninput = () => {
+  renderAll(); markTabs();
+  if (!phone || hits[settings.tab] || !$("search").value.trim()) return;       // 手機：這張表沒有 → 跳到有找到的那張
+  const t = ids().find(i => hits[i]); if (t) showTab(t);
+};
+
+/* 點進表格的格子 → 預設全選（鎖定的列不選） */
+document.addEventListener("focusin", e => {
+  const inp = e.target.closest("td input");
+  if (inp && !inp.readOnly) setTimeout(() => { if (document.activeElement === inp) inp.select(); }, 0);
+});
+
+/* 搜尋按鈕：按一下展開，再按一次收起並取消搜尋 */
+function toggleSearch(open = !$("searchBox").classList.contains("open")) {
+  $("searchBox").classList.toggle("open", open);
+  $("searchBtn").setAttribute("aria-expanded", open);
+  $("searchBtn").title = open ? "取消搜尋" : "搜尋";
+  $("search").tabIndex = open ? 0 : -1;
+  if (open) $("search").focus();
+  else if ($("search").value) { $("search").value = ""; renderAll(); markTabs(); }
+}
+$("searchBtn").onclick = () => toggleSearch();
+$("search").addEventListener("keydown", e => { if (e.key === "Escape") toggleSearch(false); });
+
+/* ================= 設定 ================= */
+$("engine").value = settings.engine;
+$("engine").onchange = e => { settings.engine = e.target.value; saveSet(); };
+$("voiceMode").value = settings.voiceMode;
+$("voiceMode").onchange = e => { settings.voiceMode = e.target.value; saveSet(); };
+$("resetCols").onclick = () => {
+  settings.colOrder = [...DEFAULT_ORDER]; settings.colW = {}; settings.size = {}; delete settings.layout; delete settings.perRow; saveSet();
+  buildAll(); markLayout();
+  showTables();
+};
+async function resetTable(t) {
+  const name = DEFAULT_SHEETS.find(s => s.id === t).name;
+  const ok = await confirmBox({ title: "還原預設？", ok: "還原",
+    html: `確定把「<b>${name}</b>」還原為預設內容？\n你新增、修改、鎖定的內容都會消失。` });
+  if (!ok) return;
+  if (!sheets.some(s => s.id === t)) {             // 已被刪除的預設表格 → 加回來
+    placeDefaultSheet(t); saveSheets();
+  }
+  tables[t] = toRows(DEFAULTS[t]); saveTable(t);
+  buildAll(); showTables();
+}
+$("resetPro").onclick = () => resetTable("pro");
+$("resetCad").onclick = () => resetTable("cad");
+$("resetGen").onclick = () => resetTable("gen");
+
+/* ================= 單字拼湊 =================
+   打一個字 → 列出所有表格中包含它的單詞 → 選了就加成一行，並換到下一行繼續打 */
+const LS_PIECES = "zhvi.compose";
+let pieces = load(LS_PIECES, []); if (!Array.isArray(pieces)) pieces = [];
+let sugList = [], sugOn = 0, cpNoteTimer = 0;
+const fold = x => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");   // 越南文不打聲調也找得到
+const joinVi = () => pieces.map((p, i) => i && /^\p{Lu}\p{Ll}/u.test(p.vi) ? p.vi[0].toLowerCase() + p.vi.slice(1) : p.vi).join(" ");
+const joinZh = () => pieces.map(p => p.zh).join("");
+
+function cpNote(msg, err) {
+  const c = $("cpCount"); clearTimeout(cpNoteTimer);
+  c.textContent = msg; c.classList.toggle("err", !!err);
+  cpNoteTimer = setTimeout(cpCount, err ? 7000 : 3500);
+}
+function cpCount() { $("cpCount").textContent = pieces.length ? `共 ${pieces.length} 個` : ""; $("cpCount").classList.remove("err"); }
+function renderPieces(focus) {
+  stopVoice();
+  save(LS_PIECES, pieces);
+  $("cpRows").innerHTML = pieces.map((p, i) => `<tr data-i="${i}">
+      <td class="grip" title="拖拉調整順序">⠿</td><td class="txt" data-c="zh" title="${esc(p.zh)}">${esc(p.zh)}</td><td class="txt" data-c="vi" title="${esc(p.vi)}">${esc(p.vi)}</td>
+      <td class="center" data-c="say"><button class="say" title="播放越南文發音">🔊</button></td><td class="txt" data-c="hy" title="${esc(p.hy)}">${esc(p.hy)}</td>
+      <td class="center dl"><button class="del" title="移除這一個">✕</button></td></tr>`).join("") +
+    `<tr class="cp-new"><td class="plus">＋</td><td colspan="5" class="cp-in"><input id="cpInput" autocomplete="off" placeholder="打一個字，例如：我 / Gõ một từ…">
+      <span class="cp-voice"><button id="cpLang" title="切換說話的語言"></button><button id="cpMic" aria-label="用說的">${ICON.mic}</button></span></td></tr>`;
+  $("compose").classList.toggle("has", pieces.length > 0);
+  $("cpVi").textContent = joinVi(); $("cpZh").textContent = joinZh();
+  $("cpClear").disabled = !pieces.length;
+  cpCount(); closeSug();
+  $("cpRows").querySelectorAll("tr[data-i]").forEach(bindPiece);
+  bindComposeInput($("cpInput")); bindVoice();
+  if (focus) { $("cpInput").focus(); $("cpWrap").scrollTop = $("cpWrap").scrollHeight; }
+}
+function bindPiece(tr) {
+  const i = +tr.dataset.i;
+  tr.querySelector(".say").onclick = () => speakVi(pieces[i].vi, "compose");
+  tr.querySelector(".del").onclick = () => { pieces.splice(i, 1); renderPieces(true); };
+  tr.querySelector(".grip").onpointerdown = e => { if (e.pointerType === "mouse") tr.draggable = true; };
+  touchDrag(tr.querySelector(".grip"), tr, 0);
+  tr.ondragstart = e => { drag = { type: "piece", i }; tr.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); };
+  tr.ondragend = () => { tr.draggable = false; tr.classList.remove("dragging"); clearMarks(); drag = null; };
+  tr.ondragenter = tr.ondragover = e => {
+    if (drag?.type !== "piece" || drag.i === i) return;
+    e.preventDefault(); clearMarks();
+    const b = tr.getBoundingClientRect();
+    tr.classList.add(e.clientY > b.top + b.height / 2 ? "drop-after" : "drop-before");
+  };
+  tr.ondrop = e => {
+    if (drag?.type !== "piece" || drag.i === i) return;
+    e.preventDefault();
+    const target = pieces[i], after = tr.classList.contains("drop-after"), [moved] = pieces.splice(drag.i, 1);
+    pieces.splice(pieces.indexOf(target) + (after ? 1 : 0), 0, moved);
+    drag = null; renderPieces();
+  };
+}
+
+/* 找詞：中文包含這個字，或越南文某個字以它開頭；完全相同 → 開頭相同 → 中間有，短的排前面 */
+function findWords(text) {
+  const q = text.toLowerCase(), f = fold(text), seen = new Set(), out = [];
+  ids().forEach(t => tables[t].forEach(r => {
+    const zh = r.zh.trim(), vi = r.vi.trim(), key = zh + "|" + vi;
+    if (!zh || !vi || seen.has(key)) return;
+    const at = zh.toLowerCase().indexOf(q), fv = fold(vi);
+    const score = at === 0 ? (zh.length === q.length ? 0 : 1) : at > 0 ? 2 : fv === f ? 0 : (" " + fv + " ").includes(" " + f + " ") ? 3 : (" " + fv).includes(" " + f) ? 4
+      : (zh.length > 1 && q.includes(zh.toLowerCase())) || (f.includes(" ") && (" " + f + " ").includes(" " + fv + " ")) ? 5 : -1;   // 5 = 說 / 打了一整句，句子裡有這個詞
+    if (score < 0) return;
+    seen.add(key); out.push({ zh, vi, hy: r.hy, from: nameOf(t), score, at });
+  }));
+  return out.sort((a, b) => a.score - b.score || a.zh.length - b.zh.length);
+}
+function closeSug() { $("sug").classList.remove("open"); sugList = []; $("cpInput")?.setAttribute("aria-expanded", "false"); }
+function openSug(inp) {
+  const q = inp.value.replace(/[\u3100-\u312f\u31a0-\u31bfˇˋˊ˙]/g, "").trim();      // 注音還沒組成字時先不找
+  if (!q) return closeSug();
+  sugList = findWords(q);
+  if (!sugList.some(w => w.score === 0)) {                                          // 表格裡沒有 → 可直接翻譯（排在「句子裡有的詞」前面）
+    const at = sugList.findIndex(w => w.score === 5); sugList.splice(at < 0 ? sugList.length : at, 0, { translate: q });
+  }
+  sugOn = 0;
+  $("sug").innerHTML = sugList.map((w, i) => {
+    if (w.translate) return `<div role="option" data-i="${i}"><span class="tr">＋ 直接翻譯「${esc(w.translate)}」</span></div>`;
+    const z = w.at >= 0 ? esc(w.zh.slice(0, w.at)) + `<mark>${esc(w.zh.slice(w.at, w.at + q.length))}</mark>` + esc(w.zh.slice(w.at + q.length)) : esc(w.zh);
+    return `<div role="option" data-i="${i}"><span class="z">${z}</span><span class="v">${esc(w.vi)}</span><span class="f">${esc(w.from)}</span></div>`;
+  }).join("");
+  $("sug").classList.add("open"); inp.setAttribute("aria-expanded", "true");
+  placeSug(); markSug(); $("sug").scrollTop = 0;
+}
+function placeSug() {
+  const b = $("cpInput").getBoundingClientRect(), el = $("sug").style;
+  const vv = window.visualViewport, low = vv ? Math.min(innerHeight, vv.offsetTop + vv.height) : innerHeight;   // 扣掉手機鍵盤蓋住的部分
+  el.left = (phone ? 10 : b.left) + "px"; el.width = (phone ? innerWidth - 20 : Math.min(b.width, 620)) + "px"; el.top = b.bottom + 3 + "px";
+  el.maxHeight = Math.max(120, Math.min(340, low - b.bottom - 14)) + "px";
+}
+function markSug() {
+  [...$("sug").children].forEach((d, i) => { d.classList.toggle("on", i === sugOn); d.setAttribute("aria-selected", i === sugOn); });
+  $("sug").children[sugOn]?.scrollIntoView({ block: "nearest" });
+}
+async function pickSug(i) {
+  const w = sugList[i]; if (!w) return;
+  const typing = !isTouch() || document.activeElement === $("cpInput");     // 手機用說的時，選完不要叫出鍵盤
+  let { zh, vi, hy } = w;
+  if (w.translate) {
+    const toVi = /[\u3400-\u9fff]/.test(w.translate), inp = $("cpInput");
+    closeSug(); inp.disabled = true; inp.value = "翻譯中…"; catState("thinking");
+    try {
+      const res = await translateWithTerms(w.translate, toVi ? "zh-vi" : "vi-zh");
+      zh = toVi ? w.translate : res; vi = toVi ? res : w.translate;
+    } catch (e) {
+      inp.disabled = false; inp.value = w.translate; inp.focus();
+      setStatus("compose", "翻譯失敗：" + e.message + "（請確認網路連線）", true); return;
+    } finally { catState(null); }
+  }
+  pieces.push({ zh, vi, hy: hy || viToHomophone(vi) });
+  renderPieces(typing);                                     // 換到下一行，游標已經在新的輸入框
+  $("cpWrap").scrollTop = $("cpWrap").scrollHeight;
+}
+function bindComposeInput(inp) {
+  inp.oninput = () => openSug(inp);
+  inp.onblur = closeSug;
+  inp.onkeydown = e => {
+    if (e.isComposing || e.keyCode === 229) return;         // 輸入法還在選字，不要搶 Enter 和方向鍵
+    if (e.key === "Escape" && rec) { stopVoice(); $("cpMic").classList.remove("on"); inp.value = ""; inp.placeholder = PLACE; return; }
+    if (!sugList.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); sugOn = (sugOn + (e.key === "ArrowDown" ? 1 : -1) + sugList.length) % sugList.length; markSug();
+    } else if (e.key === "Enter") { e.preventDefault(); pickSug(sugOn); }
+    else if (e.key === "Escape") closeSug();
+  };
+}
+
+/* ================= 用說的（語音辨識） =================
+   用瀏覽器內建的辨識服務（Chrome / Edge，需要網路和麥克風）。說完填進輸入框並列出單詞 */
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE_ERR = {
+  "not-allowed": "麥克風沒有開放，請在網址列左邊允許使用麥克風", "service-not-allowed": "這個瀏覽器不能用語音辨識，請改用 Chrome 或 Edge",
+  "audio-capture": "找不到麥克風，請檢查有沒有接好", "no-speech": "沒有聽到聲音，請再說一次",
+  "network": "連不上語音辨識服務，請確認網路，並用 Chrome 或 Edge 開啟", "language-not-supported": "這個瀏覽器不支援這種語言的辨識"
+};
+let rec = null;
+const cleanVoice = x => { x = x.replace(/[。．.，,、！!？?]+$/u, "").trim(); return settings.voiceLang === "vi-VN" ? x : x.replace(/(?<=[\u3400-\u9fff])\s+|\s+(?=[\u3400-\u9fff])/g, ""); };
+function stopVoice() { if (rec) { const r = rec; rec = null; r.onresult = r.onerror = r.onend = null; r.abort(); } }
+function bindVoice() {
+  const lang = $("cpLang"), mic = $("cpMic"), inp = $("cpInput"), vi = settings.voiceLang === "vi-VN";
+  lang.textContent = vi ? "Việt" : "中文";
+  mic.title = Speech ? (vi ? "用說的（越南語）Nói tiếng Việt" : "用說的（中文）") : "這個瀏覽器不支援語音辨識，請改用 Chrome 或 Edge";
+  mic.disabled = lang.disabled = !Speech;
+  lang.onmousedown = mic.onmousedown = e => e.preventDefault();       // 輸入框不失去焦點
+  lang.onclick = () => { settings.voiceLang = vi ? "zh-TW" : "vi-VN"; saveSet(); stopVoice(); $("cpMic").classList.remove("on"); inp.placeholder = PLACE; bindVoice(); };
+  mic.onclick = () => rec ? rec.stop() : startVoice();
+}
+const PLACE = "打一個字，例如：我 / Gõ một từ…";
+function startVoice() {
+  const inp = $("cpInput"), mic = $("cpMic"), r = rec = new Speech();
+  r.lang = settings.voiceLang || "zh-TW"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+  let done = false;
+  closeSug(); cpCount(); inp.value = ""; inp.placeholder = r.lang === "vi-VN" ? "Đang nghe…" : "請說…"; mic.classList.add("on");
+  if (!isTouch()) inp.focus();                              // 手機不需要叫出鍵盤
+  r.onresult = e => {
+    const last = e.results[e.results.length - 1];
+    inp.value = [...e.results].map(x => x[0].transcript).join("");
+    if (!last.isFinal) return;
+    done = true;
+    // 辨識會給好幾個猜測：優先用表格裡找得到的那個，例如「球刀」勝過「求刀」
+    const alts = (e.results.length > 1 ? [inp.value] : [...last].map(a => a.transcript)).map(cleanVoice).filter(Boolean);
+    const best = alts.map((a, i) => ({ a, i, s: Math.min(9, ...findWords(a).map(w => w.score)) })).sort((x, y) => x.s - y.s || x.i - y.i)[0];
+    inp.value = best ? best.a : ""; openSug(inp);
+  };
+  r.onerror = e => { if (e.error !== "aborted") { done = true; inp.value = ""; setStatus("compose", VOICE_ERR[e.error] || "語音辨識失敗：" + e.error, true); } };
+  r.onend = () => {
+    rec = null; mic.classList.remove("on"); inp.placeholder = PLACE;
+    if (!done && inp.value.trim()) { inp.value = cleanVoice(inp.value); openSug(inp); }    // 中途按停止：用已經聽到的字
+  };
+  try { r.start(); } catch (err) { rec = null; mic.classList.remove("on"); inp.placeholder = PLACE; setStatus("compose", "無法開始錄音：" + err.message, true); }
+}
+
+$("sug").onmousedown = e => e.preventDefault();             // 點清單時輸入框不失去焦點
+$("sug").onclick = e => { const d = e.target.closest("[data-i]"); if (d) pickSug(+d.dataset.i); };
+$("sug").onmousemove = e => { const d = e.target.closest("[data-i]"); if (d && +d.dataset.i !== sugOn) { sugOn = +d.dataset.i; [...$("sug").children].forEach((x, i) => x.classList.toggle("on", i === sugOn)); } };
+addEventListener("resize", () => { if (sugList.length) placeSug(); });
+window.visualViewport?.addEventListener("resize", () => { if (sugList.length) placeSug(); });
+document.addEventListener("pointerdown", e => { if (sugList.length && !e.target.closest("#sug, #compose")) closeSug(); });
+
+$("cpClear").innerHTML = ICON.trash; $("cpFold").innerHTML = ICON.up; $("cpSay").innerHTML = ICON.speaker; $("cpCopy").innerHTML = ICON.copy;
+$("cpSay").onclick = () => speakVi(joinVi(), "compose");
+$("cpCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(joinVi()); cpNote("已複製越南文"); }
+  catch { cpNote("無法複製，請直接選取文字", true); }
+};
+$("cpClear").onclick = async () => {
+  if (await confirmBox({ title: "清空單字拼湊？", ok: "清空 Xóa", html: `確定清空這 ${pieces.length} 個單詞？（不會影響下面的表格）` })) { pieces = []; renderPieces(true); }
+};
+function foldCompose(v) { settings.cpFold = v; $("compose").classList.toggle("folded", v); $("cpFold").title = v ? "展開" : "收合"; }
+$("cpFold").onclick = () => { foldCompose(!settings.cpFold); saveSet(); };
+foldCompose(!!settings.cpFold);
+
+/* ================= 越南文螢幕鍵盤 ================= */
+const TONE = { s: "\u0301", f: "\u0300", r: "\u0309", x: "\u0303", j: "\u0323" };   // 銳 玄 問 跌 重
+const TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
+const VOWELS = "aăâeêioôơuưy";
+
+/* 把聲調加在一個越南文字的正確母音上（新式拼寫規則） */
+function toneWord(word, mark) {
+  const had = (word.normalize("NFD").match(TONE_RE) || [])[0];
+  const base = word.normalize("NFD").replace(TONE_RE, "").normalize("NFC");
+  if (had === mark) return base;                               // 同一個聲調再按一次 = 取消
+  const chars = [...base], low = base.toLowerCase();
+  let idx = chars.map((c, i) => VOWELS.includes(low[i]) ? i : -1).filter(i => i >= 0);
+  if (low.startsWith("qu")) idx = idx.filter(i => i !== 1);                          // qu 的 u 算子音
+  if (low.startsWith("gi") && VOWELS.includes(low[2] || "")) idx = idx.filter(i => i !== 1);   // gi 的 i 算子音
+  if (!idx.length) return word;
+  const run = [idx[0]];                                           // 第一段連續母音
+  for (let k = 1; k < idx.length && idx[k] === idx[k - 1] + 1; k++) run.push(idx[k]);
+  const special = run.filter(i => "ăâêôơư".includes(low[i]));
+  let target;
+  if (special.length) target = special[special.length - 1];
+  else if (run[run.length - 1] < chars.length - 1) target = run[run.length - 1];      // 後面還有子音
+  else if (run.length === 1) target = run[0];
+  else if (run.length === 2) target = ["oa", "oe", "uy"].includes(low[run[0]] + low[run[1]]) ? run[1] : run[0];
+  else target = run[1];
+  chars[target] = (chars[target].normalize("NFD") + mark).normalize("NFC");
+  return chars.join("");
+}
+
+const KB_ROWS = [
+  [["tone-s", "á", "sắc 銳", "tone"], ["tone-f", "à", "huyền 玄", "tone"], ["tone-r", "ả", "hỏi 問", "tone"], ["tone-x", "ã", "ngã 跌", "tone"], ["tone-j", "ạ", "nặng 重", "tone"],
+   ["sep"], ["ă", "ă", "", "vi"], ["â", "â", "", "vi"], ["đ", "đ", "", "vi"], ["ê", "ê", "", "vi"], ["ô", "ô", "", "vi"], ["ơ", "ơ", "", "vi"], ["ư", "ư", "", "vi"]],
+  "qwertyuiop".split("").map(c => [c]).concat([["back", "⌫", "", "wide"]]),
+  "asdfghjkl".split("").map(c => [c]).concat([["enter", "Enter ↵", "", "wide"]]),
+  [["shift", "⇧", "", "wide"]].concat("zxcvbnm".split("").map(c => [c]), [[","], ["."], ["-"]]),
+  [["left", "←", "", "wide"], ["space", "空白 dấu cách", "", "space"], ["right", "→", "", "wide"], ["hide", "收起 ▾", "", "wide"]]
+];
+let kbTarget = null, kbShift = false;
+settings.kb = settings.kb ?? true;
+
+function buildKeyboard() {
+  $("vkbRows").innerHTML = KB_ROWS.map(row => `<div class="r">${row.map(([id, label = id, sub = "", cls = ""]) =>
+    id === "sep" ? '<span class="k sep"></span>' :
+    `<button class="k ${cls}" data-key="${esc(id)}" tabindex="-1">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`).join("")}</div>`).join("");
+}
+function refreshShift() {
+  document.querySelectorAll(".vkb .k[data-key]").forEach(b => {
+    const k = b.dataset.key;
+    if (k.length === 1 && /\p{L}/u.test(k)) b.firstChild.textContent = kbShift ? k.toUpperCase() : k;
+    if (k === "shift") b.classList.toggle("on", kbShift);
+  });
+}
+function kbEdit(fn) {
+  const el = kbTarget;
+  if (!el || el.readOnly || !document.body.contains(el)) return;
+  fn(el);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function kbPress(key) {
+  if (key === "hide") return hideKeyboard();
+  if (key === "shift") { kbShift = !kbShift; return refreshShift(); }
+  if (key === "enter") { kbTarget?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return; }
+  if (key === "left" || key === "right") {
+    const el = kbTarget; if (!el) return;
+    const p = Math.max(0, Math.min(el.value.length, el.selectionStart + (key === "left" ? -1 : 1)));
+    el.setSelectionRange(p, p); return;
+  }
+  if (key.startsWith("tone-")) {
+    const mark = TONE[key.slice(5)];
+    return kbEdit(el => {                                  // 聲調：套用到游標所在（或前一個）字
+      const v = el.value, pos = el.selectionStart;
+      let s = pos, e = pos;
+      while (s > 0 && /\p{L}/u.test(v[s - 1])) s--;
+      while (e < v.length && /\p{L}/u.test(v[e])) e++;
+      if (s === e) return;
+      const w = toneWord(v.slice(s, e), mark);
+      el.setRangeText(w, s, e, "end");
+      el.setSelectionRange(s + w.length, s + w.length);
+    });
+  }
+  kbEdit(el => {
+    const a = el.selectionStart, b = el.selectionEnd;
+    if (key === "back") {
+      if (a !== b) el.setRangeText("", a, b, "end");
+      else if (a > 0) el.setRangeText("", a - 1, a, "end");
+      return;
+    }
+    let ch = key === "space" ? " " : key;
+    if (kbShift) { ch = ch.toUpperCase(); kbShift = false; refreshShift(); }
+    el.setRangeText(ch, a, b, "end");
+  });
+}
+function showKeyboard(el) {
+  kbTarget = el;
+  const kb = $("vkb");
+  if (!kb.classList.contains("open")) {
+    kb.classList.add("open"); document.body.classList.add("kb-open");
+    document.body.style.paddingBottom = kb.offsetHeight + "px";   // 讓表格縮短，不被鍵盤蓋住
+    syncWidths();
+  }
+  setTimeout(() => el.scrollIntoView({ block: "nearest" }), 200);
+}
+function hideKeyboard() {
+  $("vkb").classList.remove("open"); document.body.classList.remove("kb-open"); document.body.style.paddingBottom = ""; kbTarget = null;
+}
+$("vkb").addEventListener("mousedown", e => e.preventDefault());   // 按鍵時不讓輸入框失去焦點
+$("vkb").addEventListener("pointerdown", e => {
+  if (e.button) return;
+  const b = e.target.closest(".k[data-key]"); if (b) kbPress(b.dataset.key);
+});
+document.addEventListener("focusin", e => {
+  const el = e.target;
+  if (settings.kb && !el.readOnly && el.matches?.('td input[data-k="vi"]')) showKeyboard(el);
+  else if (!el.closest?.("#vkb") && !el.closest?.("#modal")) hideKeyboard();
+});
+document.addEventListener("click", e => {                  // 收起鍵盤後，再點同一格也能叫出來
+  if (settings.kb && !kbTarget && !e.target.readOnly && e.target.matches?.('td input[data-k="vi"]')) showKeyboard(e.target);
+});
+$("kbToggle").classList.toggle("active", settings.kb);
+$("kbToggle").onclick = () => {
+  settings.kb = !settings.kb; saveSet();
+  document.querySelectorAll('td input[data-k="vi"]').forEach(i => settings.kb ? i.inputMode = "none" : i.removeAttribute("inputmode"));
+  $("kbToggle").classList.toggle("active", settings.kb);
+  if (!settings.kb) hideKeyboard();
+};
+buildKeyboard();
+
+/* ================= 可拖動的貓咪 BOT ================= */
+(function () {
+  const bot = $("bot"), eyes = $("botEyes"), size = () => bot.offsetWidth || 92;
+  const clamp = (v, max) => Math.max(0, Math.min(v, max));
+  function place(x, y) {
+    x = clamp(x, innerWidth - size()); y = clamp(y, innerHeight - size());
+    bot.style.left = x + "px"; bot.style.top = y + "px";
+    return { x, y };
+  }
+  function home() {                                      // 拖過就放在拖過的位置，沒拖過就放右下角
+    const saved = settings.bot;
+    place(saved ? saved.x : innerWidth - size() - (phone ? 8 : 24), saved ? saved.y : innerHeight - size() - (phone ? 14 : 56));
+  }
+  home();
+
+  let start = null;
+  bot.addEventListener("pointerdown", e => {
+    e.preventDefault(); bot.setPointerCapture(e.pointerId);
+    start = { dx: e.clientX - bot.offsetLeft, dy: e.clientY - bot.offsetTop };
+    bot.classList.add("dragging");
+  });
+  bot.addEventListener("pointermove", e => { if (start) place(e.clientX - start.dx, e.clientY - start.dy); });
+  const end = () => {
+    if (!start) return;
+    start = null; bot.classList.remove("dragging");
+    settings.bot = { x: bot.offsetLeft, y: bot.offsetTop }; saveSet();
+  };
+  bot.addEventListener("pointerup", end);
+  bot.addEventListener("pointercancel", end);
+  // 雙擊貓咪：輪流預覽各種狀態（每種 4 秒）
+  const DEMO = ["thinking", "working", "waiting", "blocked", "done"];
+  let demo = -1;
+  bot.addEventListener("dblclick", () => { demo = (demo + 1) % DEMO.length; catState(DEMO[demo], 4000); bot.title = "狀態：" + DEMO[demo]; });
+  addEventListener("resize", home);
+
+  // 眼睛跟著滑鼠轉
+  addEventListener("pointermove", e => {
+    const r = bot.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height * 0.43;
+    const ang = Math.atan2(e.clientY - cy, e.clientX - cx);
+    const d = Math.min(1, Math.hypot(e.clientX - cx, e.clientY - cy) / 200);
+    eyes.style.transform = `translate(${(Math.cos(ang) * 2.6 * d).toFixed(2)}px, ${(Math.sin(ang) * 2.2 * d).toFixed(2)}px)`;
+  });
+})();
+
+/* ================= 貓咪顏色 ================= */
+const BOT_COLORS = ["#ff6a1a", "#ffa41b", "#ef3e4a", "#ec4f9c", "#8b5cf6", "#2b7cf0",
+                    "#17a99a", "#2bb55e", "#a0673a", "#f3ede2", "#ffffff", "#7a7a7a"];
+settings.botColor = settings.botColor || "#ff6a1a";
+function setBotColor(c) {
+  settings.botColor = c; saveSet();
+  window.catBot?.update({ color: c });                          // 毛絨貓（不能叫 botAvatar，會撞到同名元素）
+  document.querySelector("#botFallback .body")?.setAttribute("style", `fill:${c}`);   // 備用平面貓
+  $("botColorDot").style.background = c;
+  $("botColorCustom").value = /^#[0-9a-f]{6}$/i.test(c) ? c : "#ff6a1a";
+  document.querySelectorAll(".swatch").forEach(s => s.classList.toggle("on", s.dataset.c.toLowerCase() === c.toLowerCase()));
+}
+$("botSwatches").innerHTML = BOT_COLORS.map(c => `<button class="swatch" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
+$("botSwatches").onclick = e => { const s = e.target.closest(".swatch"); if (s) setBotColor(s.dataset.c); };
+$("botColorCustom").oninput = e => setBotColor(e.target.value);
+$("botColorBtn").onclick = e => {
+  e.stopPropagation();
+  const open = $("botColorPop").classList.toggle("open");
+  $("botColorBtn").setAttribute("aria-expanded", open);
+};
+document.addEventListener("pointerdown", e => {                    // 點外面就關閉
+  if (!e.target.closest(".color-wrap")) { $("botColorPop").classList.remove("open"); $("botColorBtn").setAttribute("aria-expanded", false); }
+});
+setBotColor(settings.botColor);
+
+/* ================= 每列幾張表格 ================= */
+$("layOpts").innerHTML = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [99, "全部"]].map(([n, l]) => `<button data-n="${n}">${l}</button>`).join("");
+$("layOpts").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  settings.perRow = +b.dataset.n; resetRow(ids()); saveLayout(null);
+};
+$("layBtn").onclick = () => $("layBtn").setAttribute("aria-expanded", $("layPop").classList.toggle("open"));
+document.addEventListener("pointerdown", e => {
+  if (!e.target.closest("#layWrap")) { $("layPop").classList.remove("open"); $("layBtn").setAttribute("aria-expanded", false); }
+});
+markLayout();
+renderPieces();
+
+buildAll();
+</script>
+
+<!-- 毛絨貓：從網路載入 open-bot-avatar（MIT 授權，github.com/dominikscholz/open-bot-avatar） -->
+<script type="module">
+const BASE = "https://cdn.jsdelivr.net/npm/open-bot-avatar@0.5.2/dist/";
+const CAT = {
+  version: 1, id: "cat", name: "Cat",
+  body: { path: "M50 23C68 23 82 30 82 45C82 58 68 65 50 65C32 65 18 58 18 45C18 30 32 23 50 23ZM24 42C21 32 20 22 22 15C23 11 26 10 29 12C34 16 39 21 44 28L36 42ZM64 42L56 28C61 21 66 16 71 12C74 10 77 11 78 15C80 22 79 32 76 42ZM38 56L62 56C70 56 74 66 74 76C74 83 70 86 63 86L37 86C30 86 26 83 26 76C26 66 30 56 38 56ZM70 72C77 74 81 70 80 64C79 60 81 57 84 58C87 59 88.5 63 88 68C87 77 80 83 70 81Z" },
+  eyes: { x: 50, y: 43, spacing: 17, scale: 1.1 }
+};
+try {
+  const [{ validateAvatar, stateDefinition }, { mountAvatar }, { fluffy }] = await Promise.all([
+    import(BASE + "index.js"), import(BASE + "dom/index.js"), import(BASE + "dom/materials/fluffy.js")
+  ]);
+  const res = validateAvatar(CAT);
+  if (!res.ok) throw new Error("貓咪定義不正確");
+  window.catBot = mountAvatar(document.getElementById("botAvatar"), {
+    definition: res.value,
+    color: settings.botColor || "#ff6a1a",   // 預設橘色，可用上方「貓咪顏色」按鈕更換
+    material: fluffy,        // 毛絨材質（需要 WebGL2，不支援時自動畫成平面）
+    followPointer: true,     // 眼睛跟著滑鼠
+    label: "貓咪 BOT"
+  });
+  document.getElementById("botFallback").remove();
+
+  // working / done：只留貓咪本身的動作，拿掉四周飛舞的彩帶
+  const plain = id => {
+    const d = stateDefinition(id);
+    return { id: id + "-plain", startAge: d.startAge, pose: ctx => ({ ...d.pose(ctx), ribbons: 0, cage: 0, sweep: 0 }) };
+  };
+  const STATE = { idle: "idle", thinking: "thinking", waiting: "waiting", blocked: "blocked",
+                  working: plain("working"), done: plain("done") };
+  window.setCatState = s => window.catBot.update({ state: STATE[s] || "idle" });
+  window.setCatState(window.catStateName || "idle");
+} catch (e) {
+  console.warn("open-bot-avatar 載入失敗，改用平面貓：", e);
+}
+</script>
+</body>
+</html>

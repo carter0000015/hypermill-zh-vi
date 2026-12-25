@@ -502,6 +502,17 @@
       <p class="hint">Windows 可到「設定 → 時間與語言 → 語音」加入越南語語音，不用網路也能發音。</p>
     </div>
     <div class="card">
+      <h3>備份 / Sao lưu</h3>
+      <div class="row">
+        <button class="btn" id="exportData">匯出資料（存成檔案）</button>
+        <button class="btn" id="importData">匯入資料（從檔案還原）</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <p class="hint">把所有表格、設定和單字拼湊內容存成一個 .json 檔，可以用電子郵件、LINE 或 AirDrop 傳到另一台裝置再匯入。<br>
+        匯入會覆蓋這台裝置目前的全部資料，匯入前會先確認。</p>
+      <p class="hint" id="bkMsg"></p>
+    </div>
+    <div class="card">
       <h3>表格</h3>
       <div class="row">
         <button class="btn" id="resetCols">還原表格排列、大小與欄位</button>
@@ -1549,6 +1560,42 @@ async function resetTable(t) {
 $("resetPro").onclick = () => resetTable("pro");
 $("resetCad").onclick = () => resetTable("cad");
 $("resetGen").onclick = () => resetTable("gen");
+
+/* ================= 匯出／匯入（備份檔 .json） ================= */
+const bkNote = (msg, err) => { const p = $("bkMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };
+$("exportData").onclick = () => {
+  const data = {
+    format: "zhvi-backup", version: 1, exportedAt: new Date().toISOString(),
+    sheets, settings, pieces,
+    tables: Object.fromEntries(ids().map(t => [t, tables[t]]))
+  };
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const name = `zhvi-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  bkNote("已匯出：" + name);
+};
+$("importData").onclick = () => { $("importFile").value = ""; $("importFile").click(); };
+$("importFile").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return bkNote("匯入失敗：這不是有效的 JSON 檔", true); }
+  if (data?.format !== "zhvi-backup" || !Array.isArray(data.sheets) || !data.tables || typeof data.tables !== "object"
+      || !data.sheets.every(s => s && typeof s.id === "string" && Array.isArray(data.tables[s.id]))) {
+    return bkNote("匯入失敗：不是這個網頁的備份檔", true);
+  }
+  const n = data.sheets.length, rows = data.sheets.reduce((k, s) => k + data.tables[s.id].length, 0);
+  const ok = await confirmBox({ title: "匯入備份？", ok: "匯入 Nhập",
+    html: `確定匯入這份備份（${n} 張表格、共 ${rows} 列）？\n<b>這台裝置目前的全部資料會被覆蓋，無法復原。</b>` });
+  if (!ok) return;
+  save(LS_SHEETS, data.sheets);
+  data.sheets.forEach(s => save(keyOf(s.id), data.tables[s.id]));
+  if (data.settings && typeof data.settings === "object") save(LS_SET, data.settings);
+  if (Array.isArray(data.pieces)) save(LS_PIECES, data.pieces);
+  location.reload();
+};
 
 /* ================= 單字拼湊 =================
    打一個字 → 列出所有表格中包含它的單詞 → 選了就加成一行，並換到下一行繼續打 */

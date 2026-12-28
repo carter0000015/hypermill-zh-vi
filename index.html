@@ -515,17 +515,6 @@
       <p class="hint" id="bkMsg"></p>
     </div>
     <div class="card">
-      <h3>雲端同步 / Đồng bộ</h3>
-      <div class="row">
-        <button class="btn" id="cloudLogin">登入 Google</button>
-        <button class="btn" id="cloudUp">上傳到雲端（覆蓋雲端）</button>
-        <button class="btn" id="cloudDown">從雲端下載（覆蓋這台）</button>
-      </div>
-      <p class="hint">用同一個 Google 帳號，在電腦和手機上分別登入，按上傳或下載即可同步。<br>
-        這是手動同步：改完要按「上傳」，另一台要按「下載」。</p>
-      <p class="hint" id="cloudMsg"></p>
-    </div>
-    <div class="card">
       <h3>表格</h3>
       <div class="row">
         <button class="btn" id="resetCols">還原表格排列、大小與欄位</button>
@@ -1577,23 +1566,12 @@ $("resetGen").onclick = () => resetTable("gen");
 
 /* ================= 匯出／匯入（備份檔 .json） ================= */
 const bkNote = (msg, err) => { const p = $("bkMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };
-function buildBackup() {
-  return { format: "zhvi-backup", version: 1, exportedAt: new Date().toISOString(),
-    sheets, settings, pieces, tables: Object.fromEntries(ids().map(t => [t, tables[t]])) };
-}
-function isBackup(data) {
-  return data?.format === "zhvi-backup" && Array.isArray(data.sheets) && data.tables && typeof data.tables === "object"
-    && data.sheets.every(s => s && typeof s.id === "string" && Array.isArray(data.tables[s.id]));
-}
-function applyBackup(data) {                 // 寫入這台裝置並重新載入
-  save(LS_SHEETS, data.sheets);
-  data.sheets.forEach(s => save(keyOf(s.id), data.tables[s.id]));
-  if (data.settings && typeof data.settings === "object") save(LS_SET, data.settings);
-  if (Array.isArray(data.pieces)) save(LS_PIECES, data.pieces);
-  location.reload();
-}
 $("exportData").onclick = () => {
-  const data = buildBackup();
+  const data = {
+    format: "zhvi-backup", version: 1, exportedAt: new Date().toISOString(),
+    sheets, settings, pieces,
+    tables: Object.fromEntries(ids().map(t => [t, tables[t]]))
+  };
   const d = new Date(), pad = n => String(n).padStart(2, "0");
   const name = `zhvi-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -1654,65 +1632,19 @@ $("importFile").onchange = async e => {
   if (/\.xlsx$/i.test(file.name)) return importExcel(file);
   let data;
   try { data = JSON.parse(await file.text()); } catch { return bkNote("匯入失敗：這不是有效的 JSON 檔", true); }
-  if (!isBackup(data)) return bkNote("匯入失敗：不是這個網頁的備份檔", true);
+  if (data?.format !== "zhvi-backup" || !Array.isArray(data.sheets) || !data.tables || typeof data.tables !== "object"
+      || !data.sheets.every(s => s && typeof s.id === "string" && Array.isArray(data.tables[s.id]))) {
+    return bkNote("匯入失敗：不是這個網頁的備份檔", true);
+  }
   const n = data.sheets.length, rows = data.sheets.reduce((k, s) => k + data.tables[s.id].length, 0);
   const ok = await confirmBox({ title: "匯入備份？", ok: "匯入 Nhập",
     html: `確定匯入這份備份（${n} 張表格、共 ${rows} 列）？\n<b>這台裝置目前的全部資料會被覆蓋，無法復原。</b>` });
   if (!ok) return;
-  applyBackup(data);
-};
-
-/* ================= 雲端同步（Firebase，基本版：手動上傳／下載）=================
-   設定方式見說明：到 Firebase 建立專案後，把網頁設定貼到下面的 FIREBASE_CONFIG */
-const FIREBASE_CONFIG = null;   // 例如 { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }
-const FB_VER = "10.12.2", FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
-let fbc = null;                 // 載入後才建立，沒設定時完全不會連線
-const cloudNote = (msg, err) => { const p = $("cloudMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };
-async function cloud() {
-  if (!FIREBASE_CONFIG) throw new Error("尚未設定雲端同步（請見說明）");
-  if (fbc) return fbc;
-  const [appM, authM, fsM] = await Promise.all([
-    import(FB_BASE + "firebase-app.js"), import(FB_BASE + "firebase-auth.js"), import(FB_BASE + "firebase-firestore.js")]);
-  const app = appM.initializeApp(FIREBASE_CONFIG);
-  fbc = { A: authM, F: fsM, auth: authM.getAuth(app), db: fsM.getFirestore(app) };
-  return fbc;
-}
-if (!FIREBASE_CONFIG) cloudNote("雲端同步尚未設定（請見說明）");
-$("cloudLogin").onclick = async () => {
-  try {
-    const c = await cloud();
-    const r = await c.A.signInWithPopup(c.auth, new c.A.GoogleAuthProvider());
-    cloudNote("已登入：" + (r.user.email || r.user.displayName || "Google 帳號"));
-  } catch (e) { cloudNote("登入失敗：" + e.message, true); }
-};
-$("cloudUp").onclick = async () => {
-  try {
-    const c = await cloud(), u = c.auth.currentUser;
-    if (!u) return cloudNote("請先登入 Google", true);
-    const ok = await confirmBox({ title: "上傳到雲端？", ok: "上傳 Tải lên",
-      html: "確定用這台裝置的資料<b>覆蓋雲端</b>？" });
-    if (!ok) return;
-    const json = JSON.stringify(buildBackup());
-    if (json.length > 900000) return cloudNote("資料太大，無法上傳（超過 Firebase 單一文件上限）", true);
-    cloudNote("上傳中…");
-    await c.F.setDoc(c.F.doc(c.db, "users", u.uid), { backup: json, updatedAt: c.F.serverTimestamp() });
-    cloudNote("已上傳到雲端 " + new Date().toLocaleString("zh-TW"));
-  } catch (e) { cloudNote("上傳失敗：" + e.message, true); }
-};
-$("cloudDown").onclick = async () => {
-  try {
-    const c = await cloud(), u = c.auth.currentUser;
-    if (!u) return cloudNote("請先登入 Google", true);
-    cloudNote("下載中…");
-    const snap = await c.F.getDoc(c.F.doc(c.db, "users", u.uid));
-    if (!snap.exists()) return cloudNote("雲端還沒有資料，請先在有資料的那台裝置上傳", true);
-    const data = JSON.parse(snap.data().backup);
-    if (!isBackup(data)) return cloudNote("雲端資料格式不正確", true);
-    const ok = await confirmBox({ title: "從雲端下載？", ok: "下載 Tải về",
-      html: "確定用雲端的資料<b>覆蓋這台裝置</b>？這台目前的資料會消失。" });
-    if (!ok) return cloudNote("已取消下載");
-    applyBackup(data);
-  } catch (e) { cloudNote("下載失敗：" + e.message, true); }
+  save(LS_SHEETS, data.sheets);
+  data.sheets.forEach(s => save(keyOf(s.id), data.tables[s.id]));
+  if (data.settings && typeof data.settings === "object") save(LS_SET, data.settings);
+  if (Array.isArray(data.pieces)) save(LS_PIECES, data.pieces);
+  location.reload();
 };
 
 /* ================= 單字拼湊 =================

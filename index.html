@@ -504,12 +504,14 @@
     <div class="card">
       <h3>備份 / Sao lưu</h3>
       <div class="row">
-        <button class="btn" id="exportData">匯出資料（存成檔案）</button>
-        <button class="btn" id="importData">匯入資料（從檔案還原）</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button class="btn" id="exportData">匯出 JSON（完整備份）</button>
+        <button class="btn" id="exportExcel">匯出 Excel（可修改）</button>
+        <button class="btn" id="importData">匯入（JSON 或 Excel）</button>
+        <input type="file" id="importFile" accept="application/json,.json,.xlsx" hidden>
       </div>
-      <p class="hint">把所有表格、設定和單字拼湊內容存成一個 .json 檔，可以用電子郵件、LINE 或 AirDrop 傳到另一台裝置再匯入。<br>
-        匯入會覆蓋這台裝置目前的全部資料，匯入前會先確認。</p>
+      <p class="hint">JSON 包含表格、設定和單字拼湊內容，適合完整備份和換裝置。<br>
+        Excel 每張表格是一個工作表，可以在 Excel 修改中文、越南文、諧音，「鎖定」填「是」即鎖定；不要刪除或改名最後的「_對照表」工作表，改了工作表名稱會被當成新表格。匯回後會覆蓋目前的表格內容。<br>
+        匯入會覆蓋這台裝置目前的資料，匯入前會先確認。</p>
       <p class="hint" id="bkMsg"></p>
     </div>
     <div class="card">
@@ -565,6 +567,7 @@
 </div>
 
 <script src="homophone.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 /* ================= 預設資料（越南文為初版，建議請越南籍同事校對） ================= */
 // *_BASE：第一版就有的詞　*_MORE：第二版新增的詞（升級時只補這些，不會把你刪掉的舊詞加回來）
@@ -1578,8 +1581,55 @@ $("exportData").onclick = () => {
   bkNote("已匯出：" + name);
 };
 $("importData").onclick = () => { $("importFile").value = ""; $("importFile").click(); };
+$("exportExcel").onclick = () => {
+  if (!window.XLSX) return bkNote("Excel 功能載入失敗，請確認網路連線後重新整理", true);
+  const wb = XLSX.utils.book_new(), used = new Set(), meta = [["工作表名稱", "ID"]];
+  sheets.forEach(s => {
+    let name = (s.name || "表格").replace(/[:\\\/?*\[\]]/g, "").trim().slice(0, 28) || "表格", n = 2;
+    while (used.has(name)) name = name.slice(0, 28) + " " + n++;
+    used.add(name); meta.push([name, s.id]);
+    const ws = XLSX.utils.aoa_to_sheet([["中文", "越南文", "諧音", "鎖定"],
+      ...tables[s.id].map(r => [r.zh, r.vi, r.hy || "", r.lock ? "是" : ""])]);
+    ws["!cols"] = [{ wch: 24 }, { wch: 36 }, { wch: 24 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(meta), "_對照表");
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const name = `zhvi-表格-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`;
+  XLSX.writeFile(wb, name);
+  bkNote("已匯出：" + name);
+};
+async function importExcel(file) {
+  if (!window.XLSX) return bkNote("Excel 功能載入失敗，請確認網路連線後重新整理", true);
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const idOf = {};
+  if (wb.Sheets["_對照表"]) XLSX.utils.sheet_to_json(wb.Sheets["_對照表"], { header: 1 }).slice(1).forEach(([n, id]) => { if (n && id) idOf[n] = String(id); });
+  const names = wb.SheetNames.filter(n => n !== "_對照表");
+  if (!names.length) return bkNote("匯入失敗：Excel 裡沒有表格", true);
+  const newSheets = [], newTables = {};
+  names.forEach((name, i) => {
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
+    const rows = aoa.slice(1).map(r => {
+      const zh = String(r[0] ?? "").trim(), vi = String(r[1] ?? "").trim();
+      const hy = String(r[2] ?? "").trim() || (vi ? viToHomophone(vi) : "");
+      const row = { zh, vi, hy };
+      if (/^(是|Y|y|1|true|✓)$/.test(String(r[3] ?? "").trim())) row.lock = true;
+      return row;
+    }).filter(r => r.zh || r.vi);
+    const id = idOf[name] && !newTables[idOf[name]] ? idOf[name] : "t" + Date.now().toString(36) + i;
+    newSheets.push({ id, name }); newTables[id] = rows;
+  });
+  const total = Object.values(newTables).reduce((k, r) => k + r.length, 0);
+  const ok = await confirmBox({ title: "匯入 Excel？", ok: "匯入 Nhập",
+    html: `確定匯入這個 Excel（${names.length} 張表格、共 ${total} 列）？\n<b>這台裝置目前的表格內容會被覆蓋，無法復原。</b>` });
+  if (!ok) return;
+  save(LS_SHEETS, newSheets);
+  newSheets.forEach(s => save(keyOf(s.id), newTables[s.id]));
+  location.reload();
+}
 $("importFile").onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
+  if (/\.xlsx$/i.test(file.name)) return importExcel(file);
   let data;
   try { data = JSON.parse(await file.text()); } catch { return bkNote("匯入失敗：這不是有效的 JSON 檔", true); }
   if (data?.format !== "zhvi-backup" || !Array.isArray(data.sheets) || !data.tables || typeof data.tables !== "object"

@@ -1664,7 +1664,14 @@ $("importFile").onchange = async e => {
 
 /* ================= 雲端同步（Firebase，基本版：手動上傳／下載）=================
    設定方式見說明：到 Firebase 建立專案後，把網頁設定貼到下面的 FIREBASE_CONFIG */
-const FIREBASE_CONFIG = null;   // 例如 { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAnVXLQ08JKRuPH0McNRuSUJOHlfooLrBU",
+  authDomain: "zh-vi-translator.firebaseapp.com",
+  projectId: "zh-vi-translator",
+  storageBucket: "zh-vi-translator.firebasestorage.app",
+  messagingSenderId: "436824684578",
+  appId: "1:436824684578:web:2f8525a353a999d689f27b"
+};
 const FB_VER = "10.12.2", FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
 let fbc = null;                 // 載入後才建立，沒設定時完全不會連線
 const cloudNote = (msg, err) => { const p = $("cloudMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };

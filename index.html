@@ -114,6 +114,8 @@
   .btn { padding: 7px 14px; border-radius: var(--radius); border: 1px solid var(--line); background: #F5EFE4; color: var(--ink);
          font: inherit; font-size: 14px; cursor: pointer; }
   .btn:hover { background: #fff; border-color: var(--ink-soft); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  #syncCode { width: 200px; font-family: Consolas, Menlo, monospace; font-size: 16px; letter-spacing: .06em; }
   .btn.primary { background: var(--ink); color: var(--cream); border-color: var(--ink); }
   .btn.primary:hover { background: var(--ink-soft); }
   .btn.danger { background: #8E3B2A; color: #fff; border-color: #8E3B2A; }
@@ -515,6 +517,23 @@
       <p class="hint" id="bkMsg"></p>
     </div>
     <div class="card">
+      <h3>雲端同步 / Đồng bộ</h3>
+      <div class="row">
+        <input type="text" id="syncCode" placeholder="同步碼 Mã đồng bộ" aria-label="同步碼" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20">
+        <button class="btn" id="syncCopy">複製</button>
+        <button class="btn" id="syncNew">產生新的同步碼</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="cloudUp">上傳到雲端 Tải lên</button>
+        <button class="btn" id="cloudDown">從雲端下載 Tải về</button>
+        <button class="btn" id="cloudUndo" hidden>復原下載前的表格</button>
+      </div>
+      <p class="hint">第一台按「產生新的同步碼」再上傳；其他裝置輸入同一組碼再下載。只同步表格內容，每台的排列、鍵盤和貓咪設定不受影響。<br>
+        這是手動同步：改完要按「上傳」，另一台要按「下載」。雲端只保留最後一次上傳的內容。<br>
+        <b>拿到同步碼的人都能看到和修改這些表格</b>，請不要公開，也不要放機密內容。</p>
+      <p class="hint" id="cloudMsg"></p>
+    </div>
+    <div class="card">
       <h3>表格</h3>
       <div class="row">
         <button class="btn" id="resetCols">還原表格排列、大小與欄位</button>
@@ -526,7 +545,7 @@
         拖拉表格的右邊、下邊或右下角可調整表格大小，雙擊邊緣還原。<br>
         拖拉表格名稱可換位置：放到別張表格的左右 = 排在同一列，放到兩列之間 = 自己一列；上方的排列圖示可直接選每列幾張。雙擊名稱可改名。<br>
         手機：按住上方的表格名稱拖動可換順序；按住 ⠿ 拖動可調整列的順序。平板：先長按表格名稱或欄位名稱再拖。<br>
-        資料存在這台裝置的瀏覽器，電腦和手機各存一份、不會同步；清除瀏覽器資料會一起清掉。</p>
+        資料存在這台裝置的瀏覽器，電腦和手機各存一份、不會自動同步（可用上方的同步碼）；清除瀏覽器資料會一起清掉。</p>
     </div>
   </div>
 </section>
@@ -1566,12 +1585,24 @@ $("resetGen").onclick = () => resetTable("gen");
 
 /* ================= 匯出／匯入（備份檔 .json） ================= */
 const bkNote = (msg, err) => { const p = $("bkMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };
+function buildBackup() {
+  return { format: "zhvi-backup", version: 1, exportedAt: new Date().toISOString(),
+    sheets, settings, pieces, tables: Object.fromEntries(ids().map(t => [t, tables[t]])) };
+}
+const ID_OK = /^[A-Za-z][A-Za-z0-9]{0,30}$/;      // 表格 ID 會寫進網頁，只接受英文和數字
+function isBackup(data) {
+  return data?.format === "zhvi-backup" && Array.isArray(data.sheets) && data.tables && typeof data.tables === "object"
+    && data.sheets.length && data.sheets.every(s => s && typeof s.id === "string" && ID_OK.test(s.id) && Array.isArray(data.tables[s.id]));
+}
+function applyBackup(data) {                 // 寫入這台裝置並重新載入
+  save(LS_SHEETS, data.sheets);
+  data.sheets.forEach(s => save(keyOf(s.id), data.tables[s.id]));
+  if (data.settings && typeof data.settings === "object") save(LS_SET, data.settings);
+  if (Array.isArray(data.pieces)) save(LS_PIECES, data.pieces);
+  location.reload();
+}
 $("exportData").onclick = () => {
-  const data = {
-    format: "zhvi-backup", version: 1, exportedAt: new Date().toISOString(),
-    sheets, settings, pieces,
-    tables: Object.fromEntries(ids().map(t => [t, tables[t]]))
-  };
+  const data = buildBackup();
   const d = new Date(), pad = n => String(n).padStart(2, "0");
   const name = `zhvi-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -1603,7 +1634,7 @@ async function importExcel(file) {
   if (!window.XLSX) return bkNote("Excel 功能載入失敗，請確認網路連線後重新整理", true);
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const idOf = {};
-  if (wb.Sheets["_對照表"]) XLSX.utils.sheet_to_json(wb.Sheets["_對照表"], { header: 1 }).slice(1).forEach(([n, id]) => { if (n && id) idOf[n] = String(id); });
+  if (wb.Sheets["_對照表"]) XLSX.utils.sheet_to_json(wb.Sheets["_對照表"], { header: 1 }).slice(1).forEach(([n, id]) => { if (n && ID_OK.test(id)) idOf[n] = String(id); });
   const names = wb.SheetNames.filter(n => n !== "_對照表");
   if (!names.length) return bkNote("匯入失敗：Excel 裡沒有表格", true);
   const newSheets = [], newTables = {};
@@ -1632,20 +1663,147 @@ $("importFile").onchange = async e => {
   if (/\.xlsx$/i.test(file.name)) return importExcel(file);
   let data;
   try { data = JSON.parse(await file.text()); } catch { return bkNote("匯入失敗：這不是有效的 JSON 檔", true); }
-  if (data?.format !== "zhvi-backup" || !Array.isArray(data.sheets) || !data.tables || typeof data.tables !== "object"
-      || !data.sheets.every(s => s && typeof s.id === "string" && Array.isArray(data.tables[s.id]))) {
-    return bkNote("匯入失敗：不是這個網頁的備份檔", true);
-  }
+  if (!isBackup(data)) return bkNote("匯入失敗：不是這個網頁的備份檔", true);
   const n = data.sheets.length, rows = data.sheets.reduce((k, s) => k + data.tables[s.id].length, 0);
   const ok = await confirmBox({ title: "匯入備份？", ok: "匯入 Nhập",
     html: `確定匯入這份備份（${n} 張表格、共 ${rows} 列）？\n<b>這台裝置目前的全部資料會被覆蓋，無法復原。</b>` });
   if (!ok) return;
-  save(LS_SHEETS, data.sheets);
-  data.sheets.forEach(s => save(keyOf(s.id), data.tables[s.id]));
-  if (data.settings && typeof data.settings === "object") save(LS_SET, data.settings);
-  if (Array.isArray(data.pieces)) save(LS_PIECES, data.pieces);
-  location.reload();
+  applyBackup(data);
 };
+
+/* ================= 雲端同步（Firebase Firestore，不用登入）=================
+   同步碼就是雲端資料的位置：shared/{同步碼}。知道碼的人都能讀寫；安全規則不允許列出清單，所以猜不到別人的碼。
+   碼一律由程式亂數產生（31 種字元 × 12 位），不讓使用者自己取，避免太好猜。只在按上傳／下載時才連線 */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAnVXLQ08JKRuPH0McNRuSUJOHlfooLrBU",
+  authDomain: "zh-vi-translator.firebaseapp.com",
+  projectId: "zh-vi-translator",
+  storageBucket: "zh-vi-translator.firebasestorage.app",
+  messagingSenderId: "436824684578",
+  appId: "1:436824684578:web:2f8525a353a999d689f27b"
+};
+const FB_BASE = "https://www.gstatic.com/firebasejs/10.12.2/";
+const CODE_ABC = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";      // 不用 0 O 1 I L，避免看錯
+const LS_SYNC = "zhvi.sync", LS_UNDO = "zhvi.backup.sync";  // 同步碼不放在 settings，匯出的備份檔才不會帶到
+let sync = Object.assign({ code: "", rev: 0 }, load(LS_SYNC, {})), fbc = null, syncBusy = false;
+const cloudNote = (msg, err) => { const p = $("cloudMsg"); p.textContent = msg; p.style.color = err ? "#b00020" : ""; };
+const codeShow = c => c.replace(/(.{4})(?=.)/g, "$1-");
+const codeOk = c => c.length === 12 && [...c].every(x => CODE_ABC.includes(x));
+function newCode() {
+  let c = "";
+  while (c.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && c.length < 12) c += CODE_ABC[b % 31];
+  return c;
+}
+function setSync(code, rev) { sync = { code, rev }; save(LS_SYNC, sync); showSync(); }
+function showSync() {
+  $("syncCode").value = codeShow(sync.code);
+  $("syncCopy").disabled = !sync.code;
+  $("cloudUp").disabled = $("cloudDown").disabled = !sync.code || syncBusy;
+  $("cloudUndo").hidden = !localStorage.getItem(LS_UNDO);
+}
+$("syncCode").onchange = () => {
+  const c = $("syncCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (c === sync.code) return showSync();
+  if (c && !codeOk(c)) return cloudNote("同步碼不對：應該是 12 個英文或數字，而且不會有 0、O、1、I、L", true);
+  setSync(c, 0); cloudNote(c ? "已設定同步碼，可以按「從雲端下載」" : "已清除這台的同步碼");
+};
+$("syncCode").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+$("syncCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(codeShow(sync.code)); cloudNote("已複製同步碼"); }
+  catch { $("syncCode").select(); cloudNote("無法自動複製，請手動複製選取的文字", true); }
+};
+$("syncNew").onclick = async () => {
+  if (sync.code) {
+    const ok = await confirmBox({ title: "換新的同步碼？", ok: "換新碼",
+      html: `這台會改用新的碼，其他裝置也要改輸入新碼。\n舊碼 <b>${codeShow(sync.code)}</b> 的雲端資料不會刪除，知道舊碼的人仍然看得到。` });
+    if (!ok) return;
+  }
+  setSync(newCode(), 0); cloudNote("已產生同步碼，按「上傳到雲端」後，其他裝置就能用這組碼下載");
+};
+
+const CLOUD_ERR = {
+  "permission-denied": "雲端拒絕存取，請確認 Firestore 的安全規則已更新", "not-found": "Firebase 還沒建立 Firestore 資料庫",
+  "unavailable": "連不上雲端，請確認網路", "resource-exhausted": "今天的免費用量已用完，請明天再試",
+  "timeout": "雲端沒有回應，請確認網路後再試一次", "changed": "雲端剛剛被別人更新了，請再按一次上傳"
+};
+const cloudErr = e => CLOUD_ERR[e.code] || (/import|fetch|network/i.test(e.message) ? CLOUD_ERR.unavailable : e.message);
+const cloudWait = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code: "timeout" }), 20000))]);
+const cloudTime = t => t?.toDate ? t.toDate().toLocaleString("zh-TW", { hour12: false }) : "時間不明";
+const cloudRows = data => data.sheets.map(x => `${esc(x.name)} ${data.tables[x.id].length} 筆`).join("、");
+async function cloud() {
+  if (fbc) return fbc;
+  const [A, F] = await Promise.all([import(FB_BASE + "firebase-app.js"), import(FB_BASE + "firebase-firestore-lite.js")]);
+  return fbc = { F, db: F.getFirestore(A.initializeApp(FIREBASE_CONFIG)) };
+}
+const cloudStore = {                         // 雲端讀寫都在這裡
+  async read(code) {
+    const { F, db } = await cloud(), snap = await F.getDoc(F.doc(db, "shared", code));
+    return snap.exists() ? snap.data() : null;
+  },
+  async write(code, json, seen) {            // seen = 剛才看到的版本；寫入前再確認一次，中間被別人改過就停下來
+    const { F, db } = await cloud(), ref = F.doc(db, "shared", code);
+    await F.runTransaction(db, async tx => {
+      const now = await tx.get(ref);
+      if ((now.exists() ? now.data().rev : 0) !== seen) throw { code: "changed" };
+      tx.set(ref, { data: json, rev: seen + 1, updatedAt: F.serverTimestamp() });
+    });
+  }
+};
+/* 只留下表格需要的欄位，其他一律丟掉（資料可能是別人上傳的） */
+function readCloud(doc) {
+  let d; try { d = JSON.parse(doc.data); } catch { return null; }
+  if (!isBackup(d)) return null;
+  const str = v => typeof v === "string" ? v : "";
+  return { format: "zhvi-backup", version: 1, sheets: d.sheets.map(x => ({ id: x.id, name: str(x.name) || "表格" })),
+    tables: Object.fromEntries(d.sheets.map(x => [x.id, d.tables[x.id].filter(r => r && typeof r === "object").map(r => {
+      const o = { zh: str(r.zh), vi: str(r.vi), hy: str(r.hy) }; if (r.lock === true) o.lock = true; return o;
+    })])) };
+}
+async function cloudRun(what, fn) {          // 執行中先鎖住按鈕，並統一處理錯誤
+  if (syncBusy) return;
+  syncBusy = true; showSync();
+  try { await fn(); } catch (e) { cloudNote(what + "失敗：" + cloudErr(e), true); }
+  finally { syncBusy = false; showSync(); }
+}
+$("cloudUp").onclick = () => cloudRun("上傳", async () => {
+  const code = sync.code, { sheets: ss, tables: tt } = buildBackup(), mine = { format: "zhvi-backup", version: 1, sheets: ss, tables: tt }, json = JSON.stringify(mine);
+  if (new Blob([json]).size > 1000000) return cloudNote("資料太大，無法上傳（雲端上限約 1 MB），請改用匯出 JSON", true);
+  cloudNote("檢查雲端資料…");
+  const doc = await cloudWait(cloudStore.read(code)), old = doc && readCloud(doc), rev = doc ? doc.rev : 0;
+  const changed = doc && rev !== sync.rev;
+  const ok = await confirmBox(!doc
+    ? { title: "建立雲端資料？", ok: "上傳 Tải lên", danger: false, html: `同步碼 <b>${codeShow(code)}</b> 還沒有雲端資料。\n如果這組碼是別人給你的，請先確認沒有打錯。\n\n將上傳：${cloudRows(mine)}` }
+    : { title: changed ? "雲端有別的裝置上傳的內容" : "上傳到雲端？", ok: changed ? "仍要覆蓋" : "上傳 Tải lên", danger: !!changed,
+        html: (changed ? `<b>這台還沒下載過最新的雲端資料，現在上傳會蓋掉別人的修改。</b>\n建議先取消；需要保留兩邊內容時，請先匯出 Excel 再下載。\n\n` : "") +
+              `雲端（${cloudTime(doc.updatedAt)}）：${old ? cloudRows(old) : "無法辨識"}\n這台：${cloudRows(mine)}` });
+  if (!ok) return cloudNote("已取消上傳");
+  cloudNote("上傳中…");
+  await cloudWait(cloudStore.write(code, json, rev));
+  setSync(code, rev + 1);
+  cloudNote("已上傳到雲端：" + new Date().toLocaleString("zh-TW", { hour12: false }));
+});
+$("cloudDown").onclick = () => cloudRun("下載", async () => {
+  const code = sync.code;
+  cloudNote("下載中…");
+  const doc = await cloudWait(cloudStore.read(code));
+  if (!doc) return cloudNote("這組同步碼沒有雲端資料，請確認碼有沒有打錯，或先在另一台上傳", true);
+  const data = readCloud(doc);
+  if (!data) return cloudNote("雲端資料格式不正確", true);
+  const ok = await confirmBox({ title: "從雲端下載？", ok: "下載 Tải về",
+    html: `雲端資料是 <b>${cloudTime(doc.updatedAt)}</b> 上傳的：\n${cloudRows(data)}\n\n<b>這台目前的表格（${cloudRows(buildBackup())}）會被取代。</b>\n下載後可以按「復原下載前的表格」還原一次。` });
+  if (!ok) return cloudNote("已取消下載");
+  save(LS_UNDO, { rev: sync.rev, sheets, tables: buildBackup().tables });
+  setSync(code, doc.rev);
+  sessionStorage.setItem("zhvi.note", "已從雲端下載"); applyBackup(data);
+});
+$("cloudUndo").onclick = async () => {
+  const old = load(LS_UNDO, null); if (!old) return showSync();
+  const ok = await confirmBox({ title: "復原下載前的表格？", ok: "復原", html: `會換回下載前的內容：${cloudRows(old)}\n<b>這台目前的表格會被取代。</b>` });
+  if (!ok) return;
+  localStorage.removeItem(LS_UNDO); setSync(sync.code, old.rev);
+  sessionStorage.setItem("zhvi.note", "已復原下載前的表格"); applyBackup(old);
+};
+showSync();
 
 /* ================= 單字拼湊 =================
    打一個字 → 列出所有表格中包含它的單詞 → 選了就加成一行，並換到下一行繼續打 */
@@ -2051,6 +2209,7 @@ markLayout();
 renderPieces();
 
 buildAll();
+{ const note = sessionStorage.getItem("zhvi.note"); sessionStorage.removeItem("zhvi.note"); if (note) setStatus(phone ? settings.tab : ids()[0], note); }
 </script>
 
 <!-- 毛絨貓：從網路載入 open-bot-avatar（MIT 授權，github.com/dominikscholz/open-bot-avatar） -->
